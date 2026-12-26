@@ -130,10 +130,13 @@ Require(ResultGridGeometry.CompactCell(500,160)==138, "normal compact row caps a
 Require(ResultGridGeometry.CompactCell(60,160)==60, "short row shrinks cards to remaining height");
 Require(ResultGridGeometry.CompactCell(0,160)==1, "layout transition with zero extent stays valid");
 Require(ResultGridGeometry.CompactCell(500,240)==207, "compact row respects preferred tile scale");
-foreach(var width in new[]{130d,329,330,1000,1303,1920}) {
+foreach(var width in new[]{130d,329,330,1000,1303,1920,1269,(double)(float)(1927/1.5)-12,(double)(float)(392/1.5)-12}) {
     var fill=ResultGridGeometry.FillWidth(width,160);
-    Require(fill.Columns>=1&&fill.Cell>0&&Math.Abs(fill.Columns*(fill.Cell+5)-width)<.00001,"Square grid fills every available row width including gaps");
+    var pitch=(float)(fill.Cell+ResultGridGeometry.Gap);
+    var remaining=width-fill.Columns*(double)pitch;
+    Require(fill.Columns>=2&&fill.Cell>0&&remaining>0&&remaining<.001,"Single-precision square grid slots stay just inside the viewport including gaps");
 }
+Require(ResultGridGeometry.FillWidth((float)(1927/1.5)-12,160).Columns==7,"150% display scaling preserves the seven-column square grid");
 foreach(var preferred in new[]{120d,160,240})
     Require(ResultGridGeometry.FillWidth(210,preferred).Columns==2,"Narrow square grid keeps two columns regardless of preferred tile size");
 Require(ResultGridGeometry.FillWidth(1303,240).Columns<ResultGridGeometry.FillWidth(1303,120).Columns,"Preferred size controls column count while rows still fill");

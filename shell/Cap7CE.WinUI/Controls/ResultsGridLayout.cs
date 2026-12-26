@@ -54,6 +54,8 @@ internal sealed class ResultsGridLayout
             var fitted=ResultGridGeometry.FillWidth(width,AssetTile.PreferredSize);
             if(!horizontal)cell=fitted.Cell;
             panel.Orientation = horizontal ? Orientation.Vertical : Orientation.Horizontal;
+            // Use the same viewport width for wrapping and sizing across fractional DPI scales.
+            panel.Width = horizontal ? double.NaN : width;
             panel.MaximumRowsOrColumns = horizontal ? 1 : fitted.Columns;
             panel.ItemWidth = cell+ResultGridGeometry.Gap;
             panel.ItemHeight = horizontal ? cell : cell+28+ResultGridGeometry.Gap;
