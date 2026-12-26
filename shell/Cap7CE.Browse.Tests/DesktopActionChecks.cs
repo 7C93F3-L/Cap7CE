@@ -7,6 +7,10 @@ internal static class DesktopActionChecks
         var directory=Path.Combine(Path.GetTempPath(),"cap7ce-desktop-tests-"+Guid.NewGuid().ToString("N"));
         var path=Path.Combine(directory,"actions.json");
         void Check(bool value,string message){if(!value)throw new Exception(message);}
+        Check(DesktopProgramFileDialog.IsSupported(Path.Combine(directory,"应用 程序.LnK"))
+            && DesktopProgramFileDialog.IsSupported(Path.Combine(directory,"tool.EXE")),"Program browsing accepts links and executables regardless of case");
+        Check(!DesktopProgramFileDialog.IsSupported("relative.lnk")&&!DesktopProgramFileDialog.IsSupported(path)
+            && !DesktopProgramFileDialog.IsSupported(path+".exe.cmd"),"Typed paths cannot bypass the program file filter");
         try{
             var store=new DesktopActionStore(path);await store.LoadAsync();
             Check(store.Current.Enabled&&!File.Exists(path),"New desktop settings enable the capsule without creating a file during load");

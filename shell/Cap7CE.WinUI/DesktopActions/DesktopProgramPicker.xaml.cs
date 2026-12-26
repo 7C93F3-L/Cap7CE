@@ -3,7 +3,6 @@ using Cap7CE.WinUI.Localization;
 using L=Cap7CE.WinUI.Localization.LanguageUi;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Windows.Storage.Pickers;
 namespace Cap7CE.WinUI.DesktopActions;
 public sealed partial class DesktopProgramPicker : UserControl
 {
@@ -31,9 +30,10 @@ public sealed partial class DesktopProgramPicker : UserControl
             var result=await view.dialog.ShowAsync();
             if(result==ContentDialogResult.Primary)return view.Apps.SelectedItem as DesktopProgram;
             if(result!=ContentDialogResult.Secondary)return null;
-            var picker=new FileOpenPicker();picker.FileTypeFilter.Add(".exe");picker.FileTypeFilter.Add(".lnk");
-            WinRT.Interop.InitializeWithWindow.Initialize(picker,WinRT.Interop.WindowNative.GetWindowHandle(owner));
-            return await picker.PickSingleFileAsync() is {} file?await DesktopApplicationCatalog.FromFileAsync(file.Path):null;
+            var path=DesktopProgramFileDialog.Pick(WinRT.Interop.WindowNative.GetWindowHandle(owner));
+            if(path is null)return null;
+            if(!DesktopProgramFileDialog.IsSupported(path))throw new UiFailure("ui.desktop.chooseProgramFile");
+            return await DesktopApplicationCatalog.FromFileAsync(path);
         }finally{view.lifetime.Cancel();view.lifetime.Dispose();}
     }
     private async Task LoadAsync()

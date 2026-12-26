@@ -12,10 +12,10 @@ internal static class DesktopApplicationCatalog
                 token.ThrowIfCancellationRequested();object? item=null;
                 try {
                     item=((dynamic)items).Item(i);string name=((dynamic)item!).Name,id=((dynamic)item).Path;
-                    string target=Convert.ToString(((dynamic)item).ExtendedProperty("System.Link.TargetParsingPath"))??"";
+                    var executable=ReadExecutable(item!);
                     if(string.IsNullOrWhiteSpace(name)||string.IsNullOrWhiteSpace(id))continue;
                     if(Path.IsPathFullyQualified(id)&&!Path.GetExtension(id).Equals(".exe",StringComparison.OrdinalIgnoreCase))continue;
-                    result.Add(new(name,DesktopProgram.AppsPrefix+id){AppId=id,ExecutablePath=Executable(target)});
+                    result.Add(new(name,DesktopProgram.AppsPrefix+id){AppId=id,ExecutablePath=executable});
                 }catch(System.Runtime.InteropServices.COMException){}finally{DesktopShellApartment.Release(item);}
             }
             return result.DistinctBy(p=>p.Path,StringComparer.OrdinalIgnoreCase).OrderBy(p=>p.Name,StringComparer.CurrentCultureIgnoreCase).ToArray();
@@ -23,14 +23,21 @@ internal static class DesktopApplicationCatalog
     },token);
     public static Task<DesktopProgram> FromFileAsync(string path)=>DesktopShellApartment.RunAsync(()=>{
         if(!Path.GetExtension(path).Equals(".lnk",StringComparison.OrdinalIgnoreCase))return new DesktopProgram(Path.GetFileNameWithoutExtension(path),path);
-        object? shell=null,folder=null,item=null,link=null;
+        object? shell=null,folder=null,item=null;
         try {
             shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application",true)!);
-            folder=((dynamic)shell!).NameSpace(Path.GetDirectoryName(path));item=((dynamic)folder!).ParseName(Path.GetFileName(path));
-            link=((dynamic)item!).GetLink;string target=((dynamic)link!).Path;
+            folder=((dynamic)shell!).NameSpace(Path.GetDirectoryName(path));
+            if(folder is null)throw new DirectoryNotFoundException();
+            item=((dynamic)folder).ParseName(Path.GetFileName(path));
+            if(item is null)throw new FileNotFoundException();
             string appId=Convert.ToString(((dynamic)item).ExtendedProperty("System.AppUserModel.ID"))??"";
-            return new DesktopProgram(Path.GetFileNameWithoutExtension(path),path){ExecutablePath=Executable(target),AppId=string.IsNullOrWhiteSpace(appId)?null:appId};
-        }finally{DesktopShellApartment.Release(link);DesktopShellApartment.Release(item);DesktopShellApartment.Release(folder);DesktopShellApartment.Release(shell);}
+            return new DesktopProgram(Path.GetFileNameWithoutExtension(path),path){ExecutablePath=ReadExecutable(item),AppId=string.IsNullOrWhiteSpace(appId)?null:appId};
+        }finally{DesktopShellApartment.Release(item);DesktopShellApartment.Release(folder);DesktopShellApartment.Release(shell);}
     });
-    private static string? Executable(string path)=>Path.IsPathFullyQualified(path)&&Path.GetExtension(path).Equals(".exe",StringComparison.OrdinalIgnoreCase)?path:null;
+    // GetLink can deny access to shared Start menu links. Only the read-only target is needed for matching.
+    private static string? ReadExecutable(object item)
+    {
+        string path=Convert.ToString(((dynamic)item).ExtendedProperty("System.Link.TargetParsingPath"))??"";
+        return Path.IsPathFullyQualified(path)&&Path.GetExtension(path).Equals(".exe",StringComparison.OrdinalIgnoreCase)?path:null;
+    }
 }

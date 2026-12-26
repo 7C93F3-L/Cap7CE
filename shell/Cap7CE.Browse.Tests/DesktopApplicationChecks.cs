@@ -32,7 +32,14 @@ internal static class DesktopApplicationChecks
                     ((dynamic)shortcut!).TargetPath=executable;((dynamic)shortcut).Arguments="--fixture-argument";((dynamic)shortcut).WorkingDirectory=directory;((dynamic)shortcut).Save();return true;
                 }finally{DesktopShellApartment.Release(shortcut);DesktopShellApartment.Release(shell);}
             });
-            var selected=await DesktopApplicationCatalog.FromFileAsync(path);
+            var attributes=File.GetAttributes(path);
+            var original=await File.ReadAllBytesAsync(path);
+            DesktopProgram selected;
+            File.SetAttributes(path,attributes|FileAttributes.ReadOnly);
+            try{selected=await DesktopApplicationCatalog.FromFileAsync(path);}
+            finally{File.SetAttributes(path,attributes);}
+            var after=await File.ReadAllBytesAsync(path);
+            Check(original.SequenceEqual(after),"Reading a read-only shortcut must leave its contents intact");
             Check(selected.Path==path&&selected.WindowPath==executable,"Shortcut launch keeps the link, its arguments and working directory while resolving its executable for window matching");
             using var process=Process.GetCurrentProcess();
             Check(DesktopApplicationIdentity.Matches(0,process,selected),"Shortcut window matching recognizes its executable");
