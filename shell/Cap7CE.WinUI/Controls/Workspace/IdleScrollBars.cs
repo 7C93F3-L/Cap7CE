@@ -24,7 +24,6 @@ internal sealed class IdleScrollBars
     {
         this.host=host;
         idle=host.DispatcherQueue.CreateTimer();idle.IsRepeating=false;idle.Interval=TimeSpan.FromSeconds(1);
-        idle.Tick+=(_,_)=>Hide();
         host.Loaded+=(_,_)=>Connect();host.Unloaded+=(_,_)=>Disconnect();
         host.RegisterPropertyChangedCallback(UIElement.VisibilityProperty,(_,_)=>{if(host.Visibility==Visibility.Visible)Connect();else Disconnect();});
     }
@@ -34,6 +33,7 @@ internal sealed class IdleScrollBars
         if(scroll is not null||!host.IsLoaded||host.Visibility!=Visibility.Visible)return;
         if(host is Control control)control.ApplyTemplate();
         scroll=FindScroll(host);if(scroll is null)return;
+        idle.Tick+=OnIdle;
         scroll.ApplyTemplate();FindBars(scroll);
         scroll.ViewChanged+=OnViewChanged;
         scroll.AddHandler(UIElement.PointerMovedEvent,new PointerEventHandler(OnPointerMoved),true);
@@ -53,6 +53,7 @@ internal sealed class IdleScrollBars
     {
         idle.Stop();fade.Stop();
         if(scroll is not null) {
+            idle.Tick-=OnIdle;
             scroll.ViewChanged-=OnViewChanged;
             scroll.RemoveHandler(UIElement.PointerMovedEvent,new PointerEventHandler(OnPointerMoved));
             scroll.RemoveHandler(UIElement.PointerPressedEvent,new PointerEventHandler(OnPointerPressed));
@@ -70,7 +71,7 @@ internal sealed class IdleScrollBars
         idle.Stop();fade.Stop();foreach(var bar in bars)bar.Opacity=1;
         if(!nearBar&&!dragging)idle.Start();
     }
-    private void Hide(){if(scroll is not null&&!nearBar&&!dragging){fade.Stop();fade.Begin();}}
+    private void OnIdle(DispatcherQueueTimer sender,object args){if(scroll is not null&&!nearBar&&!dragging){fade.Stop();fade.Begin();}}
     private void OnViewChanged(object? sender,ScrollViewerViewChangedEventArgs e)=>Show();
     private void OnScroll(object sender,ScrollEventArgs e)
     {

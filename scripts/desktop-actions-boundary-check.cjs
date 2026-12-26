@@ -35,6 +35,10 @@ module.exports = read => {
   assert(capsule.includes('next.Opened+=') && capsule.includes('next.Closed+=') && capsule.includes('ReferenceEquals(menu,next)')
     && capsule.includes('pill.SetExpanded(false,inside)'), 'capsule highlight follows the current flyout lifetime and reconciles pointer position after closing');
   const frame = read(base + 'CapsuleWindowFrame.cs');
+  const scrollBars = read('shell/Cap7CE.WinUI/Controls/Workspace/IdleScrollBars.cs');
+  assert(scrollBars.slice(scrollBars.indexOf('private void Connect()'),scrollBars.indexOf('private void Disconnect()')).includes('idle.Tick+=OnIdle')
+    && scrollBars.slice(scrollBars.indexOf('private void Disconnect()'),scrollBars.indexOf('private void Show()')).includes('idle.Tick-=OnIdle'),
+    'auto-hide timers must release retired scroll hosts and reattach on reload');
   assert(frame.includes('GetWindowLongPtrW(handle,GwlExStyle)|WsExNoActivate') && frame.includes('if(message==WmMouseActivate)return MaNoActivate')
     && capsule.includes('AppWindow.Show(false)') && capsule.includes('pill.IsTabStop=false') && capsule.includes('pill.AllowFocusOnInteraction=false')
     && !/pill\.(?:Preview)?KeyDown|SetForegroundWindow\(/.test(capsule+frame), 'the capsule must accept pointer input without attracting keyboard focus or redirecting it to another application');
