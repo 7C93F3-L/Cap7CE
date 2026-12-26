@@ -32,7 +32,8 @@ internal sealed class ShellServices : IAsyncDisposable
     public event Action? CatalogMaintenanceChanged;
     public event Action? ConnectionChanged;
     public void RefreshViews()=>CatalogChanged?.Invoke(new(null));
-    private long catalogRevision;
+    // Settings progress reads must not consume changes before the workspace sees them.
+    private CatalogStatusResponse? changeBaseline;
     public event Action<UiMessage>? BackgroundError;
     public event Action<bool>? VisualMaintenance;
     public event Action<string?>? MaintenanceRequested;
@@ -64,15 +65,26 @@ internal sealed class ShellServices : IAsyncDisposable
         if(Core is not null){await Core.DisposeAsync();Core=null;}
         var database = Environment.GetEnvironmentVariable("CAP7CE_PHASEF_CATALOG") ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cap7CE/Core/v1/catalog.db");
-        Core = await CoreConnection.StartAsync(Root, database, interactive: true,product:Environment.GetEnvironmentVariable("CAP7CE_PHASEF_CATALOG") is null,failureLog:NativeDiagnostics.CoreFailure,runtimeLog:NativeDiagnostics.CoreRuntimeFailure); await RefreshVolumesAsync();
+        Core = await CoreConnection.StartAsync(Root, database, interactive: true,product:Environment.GetEnvironmentVariable("CAP7CE_PHASEF_CATALOG") is null,failureLog:NativeDiagnostics.CoreFailure,runtimeLog:NativeDiagnostics.CoreRuntimeFailure);
+        changeBaseline=await RefreshVolumesAsync();
         var changeOwner=Core;
         changes=new(Core,OnCatalogChanged,error=>BackgroundError?.Invoke(UiMessage.Key("ui.error.backgroundDisconnected")),
-            state=>{if(!closed&&ReferenceEquals(changeOwner,Core)){CatalogMaintenance=state;CatalogMaintenanceChanged?.Invoke();}});
+            state=>{if(!closed&&ReferenceEquals(changeOwner,Core)){CatalogMaintenance=state;CatalogMaintenanceChanged?.Invoke();}},
+            changeBaseline?.CatalogRevision);
         try{await Metadata.RestoreAsync();}catch(Exception error){NativeDiagnostics.CoreFailure(error.ToString());BackgroundError?.Invoke(FailureText.From(error));}
         } finally { connection.Release();ConnectionChanged?.Invoke(); }
     }
-    public async Task RefreshVolumesAsync()
-    { var owner=Core;if(owner is not null){var status=await owner.RequestAsync<CatalogStatusResponse>(CoreOperations.CatalogStatus,new{});if(closed||!ReferenceEquals(owner,Core))return;Volumes=status.Volumes;catalogRevision=status.CatalogRevision;TaskNotices.IndexStatus(status.Tasks.Select(task=>(task.TaskId,task.State)));IndexStatusChanged?.Invoke(status);} }
+    public async Task<CatalogStatusResponse?> RefreshVolumesAsync(CancellationToken token=default)
+    {
+        var owner=Core;if(owner is null)return null;
+        var status=await owner.RequestAsync<CatalogStatusResponse>(CoreOperations.CatalogStatus,new{},token);
+        token.ThrowIfCancellationRequested();
+        if(closed||!ReferenceEquals(owner,Core))return null;
+        Volumes=status.Volumes;
+        TaskNotices.IndexStatus(status.Tasks.Select(task=>(task.TaskId,task.State)));
+        IndexStatusChanged?.Invoke(status);
+        return status;
+    }
     public async Task DisconnectAsync()
     {
         await connection.WaitAsync();
@@ -88,15 +100,16 @@ internal sealed class ShellServices : IAsyncDisposable
                 var precise=scopes.Select(s=>new CatalogPathChange(Volumes.First(v=>v.VolumeId==s.VolumeId).DisplayName,s.RelativePaths)).ToArray();
                 CatalogChanged?.Invoke(new(null,precise));return;
             }
-            var before=Volumes;var previousRevision=catalogRevision;
-            await RefreshVolumesAsync();if(closed||!ReferenceEquals(owner,Core))return;
+            var before=changeBaseline?.Volumes??Volumes;
+            var snapshot=await RefreshVolumesAsync();if(snapshot is null||!ReferenceEquals(owner,Core))return;
             static CatalogVolumeStamp Stamp(CoreVolumeStatus v)=>new(v.VolumeId,v.DisplayName,v.CatalogRevision,v.Queryable,v.State);
-            var roots=CatalogRefreshRules.Changes(before.Select(Stamp).ToArray(),Volumes.Select(Stamp).ToArray(),previousRevision!=catalogRevision);
+            var roots=CatalogRefreshRules.Changes(before.Select(Stamp).ToArray(),snapshot.Volumes.Select(Stamp).ToArray(),changeBaseline?.CatalogRevision!=snapshot.CatalogRevision);
+            changeBaseline=snapshot;
             var stable=before.Select(v=>(v.VolumeId,v.DisplayName,v.Queryable,v.State,v.Selected)).OrderBy(v=>v.VolumeId)
-                .SequenceEqual(Volumes.Select(v=>(v.VolumeId,v.DisplayName,v.Queryable,v.State,v.Selected)).OrderBy(v=>v.VolumeId));
+                .SequenceEqual(snapshot.Volumes.Select(v=>(v.VolumeId,v.DisplayName,v.Queryable,v.State,v.Selected)).OrderBy(v=>v.VolumeId));
             List<CatalogPathChange>? paths=notice.Scopes is not null&&stable?[]:null;
             if(paths is not null)foreach(var scope in notice.Scopes!) {
-                var volume=Volumes.FirstOrDefault(v=>v.VolumeId==scope.VolumeId);
+                var volume=snapshot.Volumes.FirstOrDefault(v=>v.VolumeId==scope.VolumeId);
                 if(volume is null){paths=null;break;}paths.Add(new(volume.DisplayName,scope.RelativePaths));
             }
             CatalogChanged?.Invoke(new(roots,paths));

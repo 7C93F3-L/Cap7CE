@@ -18,6 +18,9 @@ internal static class CatalogFactRestartTests
     {
         foreach (var entries in new[] { false, true })
         {
+            await CheckMonitorHandoffAsync(entries, cancelManual: false);
+            await CheckMonitorHandoffAsync(entries, cancelManual: false, failClose: true);
+            await CheckMonitorHandoffAsync(entries, cancelManual: true);
             foreach (var failure in new[] { "cancel", "read-error", "publish-error", "transaction-error", "crash" })
                 await RunScenarioAsync(failure, entries);
             foreach (var change in new[] { "force", "journal", "lowest", "content", "epoch", "size", "no-usn" })
@@ -25,6 +28,55 @@ internal static class CatalogFactRestartTests
         }
         await CheckSourceFencesAsync();
         Console.WriteLine("Fact recovery restart: repeated cancellation, read/publication failure, abrupt child exit and startup monitor preserve verified colors/search; changed sources remain invalid.");
+    }
+
+    private static async Task CheckMonitorHandoffAsync(bool entries, bool cancelManual, bool failClose = false)
+    {
+        using var fixture = new TemporaryCatalogFixture();
+        var catalog = new CatalogV2Database(fixture.DatabasePath);
+        await SeedAsync(catalog, entries);
+        await SqlAsync(fixture.DatabasePath, """
+            INSERT INTO catalog_volumes_v2 VALUES('other','Y:','NTFS',1,'0000000000000001',200,150,0,'ready',1,1,0);
+            INSERT INTO catalog_nodes_v2 VALUES('other','0000000000000005','0000000000000005','.','',1,16,1,NULL,1,2);
+            INSERT INTO catalog_directory_paths_v2 VALUES('other','0000000000000005','');
+            """);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reads = 0;
+        var source = new Reader { SecondVolume = true, FailFirstClose = failClose, PauseRead = async ct => {
+            var attempt = Interlocked.Increment(ref reads);
+            if (attempt == 1 || (attempt == 2 && cancelManual)) {
+                (attempt == 1 ? first : second).SetResult();
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+        }};
+        var reader = new WaitingCatalogReader(source);
+        await using var runtime = new ProductCoreRuntime(catalog, reader);
+        await runtime.InitializeAsync(token);
+        await runtime.ActivateMaintenanceAsync((_, _) => Task.FromResult<IReadOnlyList<FileFactOwnedStorageRoot>>([]), token);
+        await first.Task.WaitAsync(token);
+        var status = await runtime.ReadStatusAsync(token);
+        TestAssert.True(status.Tasks.Count == 0 && status.Preparation is { VolumeId: "restart", Stage: "scanning", Processed: 0 },
+            "automatic recovery exposes actual progress without a manual task");
+        await AssertRetainedAsync(catalog, fixture.DatabasePath);
+        if (cancelManual) {
+            var task = runtime.StartSynchronization(new(["restart"]), false);
+            await second.Task.WaitAsync(token);
+            runtime.CancelTask(new(task.TaskId));
+        } else {
+            await runtime.DiscoverVolumesAsync(token);
+        }
+        await reader.Waits.Reader.ReadAsync(token);
+        TestAssert.Equal(2, reads, "discovery resumes automatic work once, explicit cancellation never restarts it");
+        TestAssert.Equal(1, reader.MaximumActive, "only one Reader may own the recovery");
+        TestAssert.True((await runtime.ReadStatusAsync(token)).Preparation is null, "progress clears after handoff");
+        if (cancelManual) await AssertRetainedAsync(catalog, fixture.DatabasePath);
+        else {
+            TestAssert.Equal(CatalogV2VolumeState.Ready, (await catalog.ReadVolumeAsync("restart", token))!.State, "interrupted volume rejoins watching");
+            await AssertVisibleAsync(catalog, 1);
+        }
     }
 
     private static async Task CheckSourceFencesAsync()
@@ -174,6 +226,9 @@ internal static class CatalogFactRestartTests
     private sealed class Reader : ICatalogReaderSessionFactory, ICatalogReaderSession
     {
         public Func<Task> BeforeRead { get; set; } = () => Task.CompletedTask;
+        public Func<CancellationToken, Task>? PauseRead { get; init; }
+        public bool SecondVolume { get; init; }
+        public bool FailFirstClose { get; set; }
         public ulong Journal { get; set; } = 1;
         public long Lowest { get; set; }
         public ulong Size { get; set; } = 10;
@@ -182,13 +237,19 @@ internal static class CatalogFactRestartTests
         public bool SupportsFileEntryNames => true;
         public Task<ICatalogReaderSession> ConnectAsync(CancellationToken token) => Task.FromResult<ICatalogReaderSession>(this);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-        public Task<IReadOnlyList<CatalogReaderVolume>> ListVolumesAsync(CancellationToken token) => Task.FromResult<IReadOnlyList<CatalogReaderVolume>>([Volume]);
+        public Task<IReadOnlyList<CatalogReaderVolume>> ListVolumesAsync(CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<CatalogReaderVolume>>(SecondVolume ? [Volume, new(new(2, 5), "other", "Y:", true)] : [Volume]);
         public Task<CatalogReaderInspection> InspectAsync(CatalogReaderVolume volume, CancellationToken token) => Task.FromResult(new CatalogReaderInspection(2, Journal, 150, Lowest, 200));
         public Task<CatalogReaderSnapshot> OpenSnapshotAsync(CatalogReaderVolume volume, CancellationToken token) => Task.FromResult(new CatalogReaderSnapshot(new(1, 2), 2, Journal, 200));
-        public Task CloseSnapshotAsync(ReaderOpaqueId snapshot, CancellationToken token) => Task.CompletedTask;
+        public Task CloseSnapshotAsync(ReaderOpaqueId snapshot, CancellationToken token)
+        {
+            if (FailFirstClose) { FailFirstClose = false; throw new IOException("fixture-reader-disconnected"); }
+            return Task.CompletedTask;
+        }
         public Task<CatalogReaderJournalPage> ReadJournalPageAsync(CatalogReaderVolume volume, ulong journal, long start, uint limit, CancellationToken token) => throw new CatalogReaderDiscontinuityException();
         public async Task<CatalogReaderSnapshotPage> ReadSnapshotPageAsync(ReaderOpaqueId snapshot, ulong cursor, uint limit, CancellationToken token)
         {
+            if (PauseRead is not null) await PauseRead(token);
             await BeforeRead(); return new(2, true, [new(5, 5, null, 1, 2, 16, true, ".", "", 1), new(16, 5, Size, 1, 2, 32, false, "fixture.png", ".png", FileUsn)]);
         }
         public Task<IReadOnlyList<ReaderFileEntrySet>> ReadFileEntriesAsync(CatalogReaderVolume volume, IReadOnlyList<ulong> references, CancellationToken token) =>

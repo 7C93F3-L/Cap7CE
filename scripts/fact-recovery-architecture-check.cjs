@@ -34,8 +34,10 @@ if (/ApplyVolumeAsync|SET journal_id|SET checkpoint_usn|DELETE FROM|ALTER TABLE|
 for (const anchor of ['recovery.CatalogPath', 'volume.CatalogRevision != recovery.SourceRevision', 'volume.CheckpointUsn != recovery.Checkpoint',
     'state=\'catchingUp\'', 'RequireEpochAsync', 'FileFactCatalogInvalidation.ApplyVolumeAsync', 'recovery.RestoreAsync', 'checked(recovery.Epoch + 1)'])
   if (!retention.includes(anchor)) failures.push(`Retained source fence is missing ${anchor}.`);
-if (!monitor.includes('includeInterrupted && (volume.State is CatalogV2VolumeState.NeedsRebuild or CatalogV2VolumeState.CatchingUp)'))
-  failures.push('Startup must resume retained catching-up snapshots.');
+for (const anchor of ['v.Selected && (v.State is CatalogV2VolumeState.NeedsRebuild or CatalogV2VolumeState.CatchingUp)',
+  'if (!startupCaptured)', 'pendingRecovery.IntersectWith(interrupted)', 'includeInterrupted && pendingRecovery.Contains(volume.VolumeId)',
+  'pendingRecovery.Add(volumeId)', 'pendingRecovery.ExceptWith(targets)'])
+  if (!monitor.includes(anchor)) failures.push(`Interrupted automatic recovery is missing ${anchor}.`);
 if (!synchronization.includes('BeginRetainedSnapshotBuildAsync') || !synchronization.includes('if (factRecovery is null) current = await catalog.MarkNeedsRebuildAsync'))
   failures.push('Retained snapshots must bypass pre-publication invalidation.');
 if (failures.length) throw Error(failures.join('\n'));

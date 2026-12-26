@@ -31,6 +31,10 @@ internal sealed class MetadataFilterPromptController(ShellServices services,Func
             CoreSearchScopeRequest? scope=null;
             if(path.Length>0) {
                 var resolved=await core.RequestAsync<CatalogResolveScopeResponse>(CoreOperations.CatalogResolveScope,new CatalogResolveScopeRequest(path));
+                if(!Current()||!ReferenceEquals(core,services.Core))return;
+                if(resolved.State=="catchingUp"&&services.CatalogMaintenance?.State=="starting"){
+                    notice(UiMessage.Key("ui.progress.indexSyncing"));return;
+                }
                 if(!resolved.Resolved||!resolved.Queryable||resolved.VolumeId is null||resolved.DirectoryFileReference is null)throw new UiFailure("ui.error.metadataScope");
                 scope=new("directory-descendants",resolved.VolumeId,resolved.DirectoryFileReference);
             }

@@ -16,6 +16,7 @@ public sealed class ProductCoreRuntime : IAsyncDisposable, MetadataScheduling.IM
     private readonly ConcurrentDictionary<string, RuntimeTask> tasks = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource shutdown = new();
     private readonly CatalogReaderOwnership readerOwnership;
+    private CatalogJournalMonitor? journalMonitor;
     private readonly CatalogPreparationDiagnostics? diagnostics;
     private readonly ICatalogReaderSessionFactory readerFactory;
     private readonly bool ownStorage, createEntryCatalog;
@@ -85,7 +86,7 @@ public sealed class ProductCoreRuntime : IAsyncDisposable, MetadataScheduling.IM
     {
         if (MaintenanceEnabled) throw new InvalidOperationException("reader-monitor-already-configured");
         ChangeSignal.SetState("starting");
-        await CatalogMaintenanceActivation.StartAsync(readerOwnership, catalog, readerFactory, ChangeSignal, resolveRoots, token, diagnostics, FileEntryModeEnabled);
+        journalMonitor = await CatalogMaintenanceActivation.StartAsync(readerOwnership, catalog, readerFactory, ChangeSignal, resolveRoots, token, preparation, diagnostics, FileEntryModeEnabled);
         MaintenanceEnabled = true;
     }
 
@@ -163,7 +164,10 @@ public sealed class ProductCoreRuntime : IAsyncDisposable, MetadataScheduling.IM
             try
             {
                 var measurements = await readerOwnership.RunExclusiveAsync(
-                    ownershipToken => synchronizer.SynchronizeAsync(request.VolumeIds, rebuild, ownershipToken), cancellation.Token, rebuild ? "rebuild" : "synchronize");
+                    async ownershipToken => {
+                        if (journalMonitor is not null) await journalMonitor.TakeOverAsync(request.VolumeIds, ownershipToken);
+                        return await synchronizer.SynchronizeAsync(request.VolumeIds, rebuild, ownershipToken);
+                    }, cancellation.Token, rebuild ? "rebuild" : "synchronize");
                 ChangeSignal.PublishCatalog(await catalog.ReadRevisionAsync(cancellation.Token));
                 runtimeTask.Complete("completed", null, measurements);
             }

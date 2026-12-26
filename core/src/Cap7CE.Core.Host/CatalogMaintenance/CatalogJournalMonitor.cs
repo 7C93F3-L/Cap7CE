@@ -17,14 +17,20 @@ public sealed class CatalogJournalMonitor
     private readonly Action<long> published;
     private readonly TimeProvider time;
     private readonly Action listening;
-    private readonly bool captureFileEntries;private int initialRecovery=1;
+    private readonly bool captureFileEntries;
+    // Access is serialized by CatalogReaderOwnership, including explicit handoffs.
+    private readonly HashSet<string> pendingRecovery = new(StringComparer.Ordinal);
+    private bool startupCaptured;
+    private readonly Action? recovering;
     private readonly Action<CatalogDirectoryImpact>? scopedPublished;
     public CatalogJournalMonitor(CatalogV2Database catalog, ICatalogReaderSessionFactory factory,
         Func<IReadOnlyList<CatalogV2VolumeSnapshot>, CancellationToken, Task<IReadOnlyList<FileFactOwnedStorageRoot>>> resolveRoots,
-        Action<long> published, TimeProvider? time = null, Action? listening = null, CatalogPreparationDiagnostics? diagnostics = null, bool captureFileEntries = false,Action<CatalogDirectoryImpact>? scopedPublished=null)
+        Action<long> published, TimeProvider? time = null, Action? listening = null, CatalogPreparationDiagnostics? diagnostics = null, bool captureFileEntries = false,Action<CatalogDirectoryImpact>? scopedPublished=null,
+        CatalogPreparationProgressOwner? progress = null, Action? recovering = null)
     {
         timing=new(diagnostics);
-        this.catalog = catalog; this.factory = factory; synchronization = new(catalog, factory, diagnostics, captureFileEntries);
+        this.catalog = catalog; this.factory = factory; synchronization = new(catalog, factory, diagnostics, captureFileEntries, progress);
+        this.recovering = recovering;
         this.captureFileEntries = captureFileEntries;this.scopedPublished=scopedPublished;
         this.resolveRoots = resolveRoots; this.published = published; this.time = time ?? TimeProvider.System;
         this.listening = listening ?? (() => { });
@@ -33,10 +39,9 @@ public sealed class CatalogJournalMonitor
     public async Task RunAsync(CancellationToken token)
     {
         await new Cap7CE.Core.Catalog.DirectoryEntries.CatalogFileEntryActivation(catalog).RequireWriterAsync(captureFileEntries, token);
-        var recoverInterrupted=Interlocked.Exchange(ref initialRecovery,0)==1;
         while (true) {
             token.ThrowIfCancellationRequested();
-            var ready = await ReadReadyAsync(token,recoverInterrupted);recoverInterrupted=false;
+            var ready = await ReadReadyAsync(token, includeInterrupted: true);
             if (ready.Count == 0) return; // restarted by explicit selection/build; no idle discovery loop
             await using var reader = await timing.RunAsync(CatalogMonitorStage.ReaderConnect,null,()=>factory.ConnectAsync(token));
             if (!reader.SupportsJournalChangeWait) throw new NotSupportedException("reader-journal-wait-unavailable");
@@ -47,6 +52,7 @@ public sealed class CatalogJournalMonitor
             foreach (var volume in ready) {
                 if (!native.TryGetValue(volume.VolumeId, out var available)) {
                     await catalog.MarkOfflineAsync(volume.VolumeId, token); published(await catalog.ReadRevisionAsync(token));
+                    pendingRecovery.Remove(volume.VolumeId);
                     continue;
                 }
                 var inspection = await timing.RunAsync(CatalogMonitorStage.Inspect,volume.DisplayName,()=>reader.InspectAsync(available, token));
@@ -103,6 +109,7 @@ public sealed class CatalogJournalMonitor
                             if (captureFileEntries) entryRetries[key] = new(catalog, reader, native[key], time);
                         }
                         if (owners.Count == 0) return;
+                        listening();
                     }
                 }
                 if (pending.Count > 0) await Task.Delay(15, token);
@@ -111,8 +118,26 @@ public sealed class CatalogJournalMonitor
             // the Reader's 30-minute maximum session lifetime.
         }
     }
-    private async Task<IReadOnlyList<CatalogV2VolumeSnapshot>> ReadReadyAsync(CancellationToken token,bool includeInterrupted=false) =>
-        (await catalog.ReadVolumesAsync(token)).Where(volume => volume.Selected && (volume.State == CatalogV2VolumeState.Ready || includeInterrupted && (volume.State is CatalogV2VolumeState.NeedsRebuild or CatalogV2VolumeState.CatchingUp))).ToArray();
+    private async Task<IReadOnlyList<CatalogV2VolumeSnapshot>> ReadReadyAsync(CancellationToken token,bool includeInterrupted=false)
+    {
+        var volumes = await catalog.ReadVolumesAsync(token);
+        if (includeInterrupted) {
+            var interrupted = volumes.Where(v => v.Selected && (v.State is CatalogV2VolumeState.NeedsRebuild or CatalogV2VolumeState.CatchingUp))
+                .Select(v => v.VolumeId);
+            if (!startupCaptured) { pendingRecovery.UnionWith(interrupted); startupCaptured = true; }
+            else pendingRecovery.IntersectWith(interrupted);
+        }
+        return volumes.Where(volume => volume.Selected && (volume.State == CatalogV2VolumeState.Ready
+            || includeInterrupted && pendingRecovery.Contains(volume.VolumeId))).ToArray();
+    }
+
+    // A manual build owns its targets even if the user subsequently cancels it.
+    internal async Task TakeOverAsync(IReadOnlyList<string> targets, CancellationToken token)
+    {
+        if (!startupCaptured) await ReadReadyAsync(token, includeInterrupted: true);
+        if (targets.Count == 0) pendingRecovery.Clear();
+        else pendingRecovery.ExceptWith(targets);
+    }
     private Task<CatalogJournalPageOwner> CreateOwnerAsync(ICatalogReaderSession reader, CatalogReaderVolume native,
         CatalogV2VolumeSnapshot volume, IReadOnlyList<FileFactOwnedStorageRoot> roots, CancellationToken token) =>
         CatalogJournalPageOwner.CreateAsync(catalog, volume, roots, token,
@@ -120,7 +145,17 @@ public sealed class CatalogJournalMonitor
     private async Task RecoverAsync(ICatalogReaderSession reader, string volumeId, CancellationToken token, string origin = "monitor-recovery")
     {
         // Automatic recovery must retain checkpoint-expiry evidence; only explicit rebuilds force invalidation.
-        await synchronization.SynchronizeConnectedAsync(reader, [volumeId], forceRebuild: false, token, origin);
+        recovering?.Invoke();
+        try {
+            await synchronization.SynchronizeConnectedAsync(reader, [volumeId], forceRebuild: false, token, origin);
+        }
+        // Closing a cancelled Reader snapshot may itself fail and mask the cancellation.
+        catch (Exception error) when (token.IsCancellationRequested && error is not OutOfMemoryException) {
+            pendingRecovery.Add(volumeId);
+            throw;
+        }
+        catch { pendingRecovery.Remove(volumeId); throw; }
+        pendingRecovery.Remove(volumeId);
         published(await catalog.ReadRevisionAsync(token));
     }
     private static bool IsContinuous(CatalogV2VolumeSnapshot volume, CatalogReaderInspection inspection) =>

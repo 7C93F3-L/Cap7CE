@@ -9,6 +9,10 @@ internal static class IndexRecoveryChecks
         var ready=new CoreVolumeStatus("c","C:\\","NTFS",true,"ready",100,null,true,false);
         var stale=ready with{VolumeId="d",DisplayName="D:\\",State="needsRebuild",NeedsRebuild=true,Queryable=false};
         var status=new CatalogStatusResponse([ready,stale],[],1);
+        var preparing=status with{Preparation=new("c","C:","scanning",10,null,null,null)};
+        Check(IndexRecoveryPolicy.Evaluate(preparing,"watching") is null,"Background preparation without a manual task must not offer competing recovery");
+        Check(IndexRecoveryPolicy.ObserveProgress(preparing,"watching")&&IndexRecoveryPolicy.ObserveProgress(status,"starting")
+            &&!IndexRecoveryPolicy.ObserveProgress(status,"watching"),"Settings observe preparation and stop after returning to normal monitoring");
         Check(IndexRecoveryPolicy.Evaluate(status,"watching") is {Kind:"incomplete",CanRetry:true,VolumeIds:["d"]},"A selected incomplete index remains visible even while other drives are watched");
         Check(IndexRecoveryPolicy.Evaluate(status with{Volumes=[ready]},"failed") is {Kind:"failed",VolumeIds:["c"]},"Stopped maintenance is visible even when the last published index still appears ready");
         Check(IndexRecoveryPolicy.Evaluate(status with{Volumes=[ready with{State="catchingUp"}]},"failed") is {Kind:"failed"},"A failed monitor cannot hide indefinitely behind a stale catching-up state");
@@ -34,6 +38,16 @@ internal static class IndexRecoveryChecks
             await completed.Task.WaitAsync(TimeSpan.FromSeconds(2));
             Check(states.SequenceEqual(new[]{"failed","watching"})&&changed==1,"Initial maintenance failure is delivered once without treating the initial snapshot as a catalog refresh");
         }
-        Console.WriteLine("Index recovery visibility, suppression, stable identity, safe retry scope and unchanged disk selection checks passed.");
+        foreach(var revision in new[]{1L,2L}){
+            var startup=new CoreConnection();startup.ChangeNotices.Enqueue(new(1,revision,"watching",null,true));
+            var calls=0;
+            using var subscription=new CatalogChangeSubscription(startup,_=>{calls++;return Task.CompletedTask;},e=>throw e,initialRevision:1);
+            Check(calls==(revision==2?1:0),"Refresh once when recovery published between initial status and subscription");
+        }
+        var before=new CatalogVolumeStamp("c","C:",1,true,"catchingUp");
+        var roots=CatalogRefreshRules.Changes([before],[before with{State="ready",Revision=2}],true);
+        Check(CatalogRefreshRules.Affects(@"C:\images",roots)&&!CatalogRefreshRules.Affects(@"D:\images",roots),
+            "Restored facts must invalidate filters on the recovering drive even when names stayed queryable");
+        Console.WriteLine("Index recovery visibility, progress, initial publication, safe retry scope and unchanged disk selection checks passed.");
     }
 }

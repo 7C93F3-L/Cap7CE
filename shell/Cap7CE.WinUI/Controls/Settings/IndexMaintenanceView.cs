@@ -24,6 +24,7 @@ internal sealed class IndexMaintenanceView : UserControl
     private readonly StackPanel feedback=Ui.Column();
     private readonly Dictionary<string,(TextBlock Count,TextBlock State)> volumeText=[];
     private readonly List<Button> buttons=[];
+    private readonly Button stop;
     private void ShowStatus(Func<string> text)=>L.Computed(status,text);
     private string? observedTask;
     private bool listening;
@@ -74,7 +75,8 @@ internal sealed class IndexMaintenanceView : UserControl
         var primary=Action("ui.index.build",()=>BuildAsync(false));
         primary.Style=(Style)Application.Current.Resources["AccentButtonStyle"];
         primary.HorizontalAlignment=HorizontalAlignment.Right;
-        var tools=Ui.Row(Action("ui.index.refresh",DiscoverAsync),Action("ui.index.stop",CancelAsync),Action("ui.index.rebuild",()=>BuildAsync(true)));
+        stop=Action("ui.index.stop",CancelAsync);
+        var tools=Ui.Row(Action("ui.index.refresh",DiscoverAsync),stop,Action("ui.index.rebuild",()=>BuildAsync(true)));
         var scroll=new ScrollViewer {Content=tools,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled};
         var actions=new Grid {ColumnSpacing=24,RowSpacing=10};
         actions.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});actions.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
@@ -84,14 +86,16 @@ internal sealed class IndexMaintenanceView : UserControl
         Options=Ui.Column(L.Text("ui.index.orderHint",true),volumeHost,feedback,actions);
         Content=status;
         Loaded+=(_,_)=>{
-            if(listening)return;listening=true;services.ConnectionChanged+=ConnectionChanged;ReadConnection();
+            if(listening)return;listening=true;services.ConnectionChanged+=ConnectionChanged;
+            services.CatalogMaintenanceChanged+=MaintenanceChanged;ReadConnection();
         };
-        Unloaded+=(_,_)=>{listening=false;services.ConnectionChanged-=ConnectionChanged;monitor.Dispose();};
+        Unloaded+=(_,_)=>{listening=false;services.ConnectionChanged-=ConnectionChanged;services.CatalogMaintenanceChanged-=MaintenanceChanged;monitor.Dispose();};
     }
     private void ConnectionChanged()=>DispatcherQueue.TryEnqueue(()=>{if(listening)ReadConnection();});
     private void ReadConnection()
     {
-        if(services.Core?.IsConnected==true){Run(services.Core.Supports(CoreOperations.VolumeList)?DiscoverAsync:ReadAsync);return;}
+        // Discovery takes exclusive Reader ownership. Opening an existing list only needs status.
+        if(services.Core?.IsConnected==true){Run(services.Volumes.Count==0&&Core.Supports(CoreOperations.VolumeList)?DiscoverAsync:ReadAsync);return;}
         monitor.Dispose();foreach(var button in buttons)button.IsEnabled=false;volumeHost.IsEnabled=false;
         ShowStatus(()=>AppLanguage.Text("ui.index.connecting"));
     }
@@ -102,7 +106,8 @@ internal sealed class IndexMaintenanceView : UserControl
     {
         foreach(var b in buttons)b.IsEnabled=false;volumeHost.IsEnabled=false;
         try{await action();}catch(Exception e){ShowFailure(e);}
-        finally{var connected=services.Core?.IsConnected==true;foreach(var b in buttons)b.IsEnabled=connected;volumeHost.IsEnabled=connected;}
+        finally{var connected=services.Core?.IsConnected==true;foreach(var b in buttons)b.IsEnabled=connected;volumeHost.IsEnabled=connected;
+            stop.IsEnabled=connected&&tasks.Any(t=>t.State=="running");}
     }
     private void ShowFailure(Exception error)
     {
@@ -117,15 +122,21 @@ internal sealed class IndexMaintenanceView : UserControl
         if(!Core.Supports(CoreOperations.VolumeList))throw new IOException("index-ui-isolated");
         await Core.RequestAsync<VolumeListResponse>(CoreOperations.VolumeList,new{},deadlineMs:30000);await ReadAsync();
     }
+    private void MaintenanceChanged()
+    {
+        if(services.CatalogMaintenance?.State=="starting")
+            DispatcherQueue.TryEnqueue(()=>{if(listening&&services.Core?.IsConnected==true)WatchProgress();});
+    }
+    private void WatchProgress()=>monitor.Start(token=>ReadSnapshotAsync(false,token),ShowFailure);
     private async Task ReadAsync()
     {
-        await ReadSnapshotAsync(true);
-        if(tasks.Any(t=>t.State=="running"))monitor.Start(async token=>{await ReadSnapshotAsync(false,token);return tasks.Any(t=>t.State=="running");},ShowFailure);
+        monitor.Dispose();
+        if(await ReadSnapshotAsync(true))WatchProgress();
     }
-    private async Task ReadSnapshotAsync(bool updateVolumes,CancellationToken token=default)
+    private async Task<bool> ReadSnapshotAsync(bool updateVolumes,CancellationToken token=default)
     {
-        var snapshot=await Core.RequestAsync<CatalogStatusResponse>(CoreOperations.CatalogStatus,new{},token);
-        token.ThrowIfCancellationRequested();
+        var snapshot=await services.RefreshVolumesAsync(token);
+        if(!listening||snapshot is null)return false;
         tasks=snapshot.Tasks.ToArray();
         if(updateVolumes&&draggingRows is null)
         {
@@ -183,22 +194,27 @@ internal sealed class IndexMaintenanceView : UserControl
                 !volume.Selected&&volume.State=="ready"?"ui.index.volume.disabled":MaintenanceText.VolumeStateKey(volume.State));
         }
         var running=snapshot.Tasks.FirstOrDefault(t=>t.State=="running");
+        if(volumeHost.IsEnabled)stop.IsEnabled=running is not null;
+        var p=snapshot.Preparation;
+        var busy=running is not null||p is not null;
         if(running is not null)observedTask=running.TaskId;
         ShowStatus(()=>running is not null?AppLanguage.Text(MaintenanceText.TaskKindKey(running.Kind))+"…":
+            p is not null?AppLanguage.Text(ProgressText.IndexStageKey(p.Stage)):
             snapshot.Volumes.Count==0?AppLanguage.Text("ui.index.noVolumes"):
-            AppLanguage.Text("ui.index.summary",new Dictionary<string,object?>{{"ready",snapshot.Volumes.Count(v=>v.Queryable)},{"total",snapshot.Volumes.Count}}));
+            AppLanguage.Text("ui.index.summary",new Dictionary<string,object?>{{"ready",snapshot.Volumes.Count(v=>v.Selected&&v.State=="ready")},{"total",snapshot.Volumes.Count}}));
         var tracked=snapshot.Tasks.FirstOrDefault(t=>t.TaskId==observedTask);
-        feedback.Visibility=tracked is null?Visibility.Collapsed:Visibility.Visible;
-        progress.Visibility=running is null?Visibility.Collapsed:Visibility.Visible;
-        if(running is not null){
-            var p=snapshot.Preparation;progress.IsIndeterminate=p?.Fraction is null;progress.Value=Math.Clamp(p?.Fraction??0,0,1)*100;
-            L.Computed(feedbackText,()=>p is null?AppLanguage.Text(MaintenanceText.TaskKindKey(running.Kind)):
+        feedback.Visibility=busy||tracked is not null?Visibility.Visible:Visibility.Collapsed;
+        progress.Visibility=busy?Visibility.Visible:Visibility.Collapsed;
+        progress.IsIndeterminate=busy&&p?.Fraction is null;
+        if(busy){
+            progress.Value=Math.Clamp(p?.Fraction??0,0,1)*100;
+            L.Computed(feedbackText,()=>p is null?AppLanguage.Text(MaintenanceText.TaskKindKey(running!.Kind)):
                 AppLanguage.Text("ui.progress.indexDetails",new Dictionary<string,object?>{
                     {"stage",AppLanguage.Text(ProgressText.IndexStageKey(p.Stage))},{"drive",p.Drive},{"count",p.Processed}}));
         }else if(tracked is not null)L.Computed(feedbackText,()=>AppLanguage.Text("ui.index.taskStatus",new Dictionary<string,object?>{
             {"kind",AppLanguage.Text(MaintenanceText.TaskKindKey(tracked.Kind))},{"state",AppLanguage.Text(MaintenanceText.TaskStateKey(tracked.State))}})+
             (tracked.ErrorCode is null?"":" · "+AppLanguage.Text("ui.index.actionFailed",new Dictionary<string,object?>{{"error",MaintenanceText.Error(tracked.ErrorCode,AppLanguage.Session)}})));
-        await services.RefreshVolumesAsync();
+        return Models.IndexRecoveryPolicy.ObserveProgress(snapshot,services.CatalogMaintenance?.State);
     }
     private async Task BuildAsync(bool rebuild)
     {

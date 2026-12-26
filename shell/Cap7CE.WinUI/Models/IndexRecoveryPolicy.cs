@@ -7,11 +7,12 @@ internal sealed record IndexRecoveryIssue(string Kind,string[] VolumeIds,string 
 // Presentation policy only. No polling, retries, build control or storage access.
 internal static class IndexRecoveryPolicy
 {
+    public static bool ObserveProgress(CatalogStatusResponse status,string? maintenance)=>
+        maintenance=="starting"||status.Preparation is not null||status.Tasks.Any(t=>t.State=="running");
     public static IndexRecoveryIssue? Evaluate(CatalogStatusResponse status,string? maintenance)
     {
         var selected=status.Volumes.Where(v=>v.Selected).ToArray();
-        if(selected.Length==0||maintenance is "starting" or "paused"||status.Preparation is not null
-            ||status.Tasks.Any(t=>t.State=="running"))return null;
+        if(selected.Length==0||maintenance=="paused"||ObserveProgress(status,maintenance))return null;
         if(maintenance is not ("failed" or "unavailable")&&selected.Any(v=>v.State is "building" or "catchingUp"))return null;
         var stale=selected.Where(v=>v.NeedsRebuild).ToArray();
         var kind=maintenance is "failed" or "unavailable"?maintenance:stale.Length>0?"incomplete":null;
