@@ -39,6 +39,8 @@ module.exports = read => {
   assert(scrollBars.slice(scrollBars.indexOf('private void Connect()'),scrollBars.indexOf('private void Disconnect()')).includes('idle.Tick+=OnIdle')
     && scrollBars.slice(scrollBars.indexOf('private void Disconnect()'),scrollBars.indexOf('private void Show()')).includes('idle.Tick-=OnIdle'),
     'auto-hide timers must release retired scroll hosts and reattach on reload');
+  assert(frame.includes('|WsExToolWindow') && frame.includes('&~(nint)WsExAppWindow') && capsule.includes('AppWindow.IsShownInSwitchers=false'),
+    'the capsule must remain a native tool window even when the shell recreates the taskbar');
   assert(frame.includes('GetWindowLongPtrW(handle,GwlExStyle)|WsExNoActivate') && frame.includes('if(message==WmMouseActivate)return MaNoActivate')
     && capsule.includes('AppWindow.Show(false)') && capsule.includes('pill.IsTabStop=false') && capsule.includes('pill.AllowFocusOnInteraction=false')
     && !/pill\.(?:Preview)?KeyDown|SetForegroundWindow\(/.test(capsule+frame), 'the capsule must accept pointer input without attracting keyboard focus or redirecting it to another application');
@@ -51,6 +53,8 @@ module.exports = read => {
   assert(read(base + 'CapsuleWindow.cs').includes('CapsuleShape.RadiusPixels(width,height)/scale'), 'capsule drawing must use the same physical geometry as hit testing');
   assert(!read(base + 'CapsuleWindow.cs').includes('ThemeService.Apply('), 'capsule cannot acquire the main-window caption wrapper');
   const store = read(base + 'DesktopActionStore.cs'), controller = read(base + 'DesktopActionController.cs');
+  assert(controller.includes('capsule.Closed+=CapsuleClosed') && controller.includes('disposed||!ReferenceEquals(sender,capsule)')
+    && controller.includes('capsule=null;retiring?.Close()'), 'only external closure of the current capsule may change saved visibility');
   const historyPopup = read('shell/Cap7CE.WinUI/Controls/Workspace/SearchHistoryPopup.cs');
   const historyRow = read('shell/Cap7CE.WinUI/Controls/Workspace/SearchHistoryRow.cs');
   assert(historyRow.trimEnd().split(/\r?\n/).length <= 70 && !/DesktopActionStore|BrowseSession|File\.|RequestAsync|CoreConnection/.test(historyRow), 'history rows must stay bounded presentation controls with injected actions');

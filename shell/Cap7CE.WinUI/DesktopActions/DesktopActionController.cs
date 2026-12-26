@@ -17,7 +17,7 @@ internal sealed class DesktopActionController : IDisposable
     private readonly CancellationTokenSource lifetime=new();
     private CapsuleWindow? capsule;
     private CancellationTokenSource? operation;
-    private bool disposed,ready;
+    private bool disposed,ready,closingCapsule;
     public DesktopActionController(Window main,ShellServices services,BrowseSession session,WorkspaceToolbar toolbar,Action settings,Action exit,Action<UiMessage> notice)
     {
         this.main=main;this.services=services;this.session=session;this.toolbar=toolbar;this.settings=settings;this.exit=exit;this.notice=notice;
@@ -28,10 +28,22 @@ internal sealed class DesktopActionController : IDisposable
     private void Changed()=>main.DispatcherQueue.TryEnqueue(()=>{
         if(disposed||!ready)return;
         toolbar.SetSearchHistory(History,ClearHistory);
-        if(!services.DesktopActions.Current.Enabled){operation?.Cancel();capsule?.Close();capsule=null;return;}
-        capsule??=new(services,Replay,RunProgram,settings,()=>WindowActivation.Show(main),exit,error=>notice(FailureText.From(error)));
+        if(!services.DesktopActions.Current.Enabled){operation?.Cancel();var retiring=capsule;capsule=null;retiring?.Close();return;}
+        if(closingCapsule)return;
+        if(capsule is null){
+            capsule=new(services,Replay,RunProgram,settings,()=>WindowActivation.Show(main),exit,error=>notice(FailureText.From(error)));
+            capsule.Closed+=CapsuleClosed;
+        }
         capsule.Configure();
     });
+    private async void CapsuleClosed(object sender,WindowEventArgs args)
+    {
+        if(disposed||!ReferenceEquals(sender,capsule))return;
+        capsule=null;operation?.Cancel();closingCapsule=true;
+        try{await services.DesktopActions.UpdateAsync(v=>v with{Enabled=false});}
+        catch(Exception error){if(!disposed)notice(FailureText.From(error));}
+        finally{closingCapsule=false;if(!disposed&&services.DesktopActions.Current.Enabled)Changed();}
+    }
     private IReadOnlyList<SearchHistoryItem> History(string text)=>!ready||disposed?[]:
         ScopedSearchHistory.Groups(services.DesktopActions.Current,session.PathValue,session.PreferenceScope==WorkspacePreferenceScope.Favorites,session.EntryPath,text)
             .Select(group=>new SearchHistoryItem(group[0].Query,()=>services.DesktopActions.RemoveHistoryAsync(group),

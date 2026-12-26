@@ -16,8 +16,15 @@ internal sealed class DesktopActionSettings : StackPanel
     public DesktopActionSettings(DesktopActionStore store,Window owner,Action<UiMessage> notice)
     {
         this.store=store;this.owner=owner;this.notice=notice;Spacing=12;
-        var enabled=LanguageUi.Toggle();enabled.IsOn=store.Current.Enabled;
-        enabled.Toggled+=(_,_)=>Run(()=>store.UpdateAsync(v=>v with{Enabled=enabled.IsOn}));Children.Add(Row("ui.desktop.show",enabled));
+        var enabled=LanguageUi.Toggle();var syncing=false;
+        void SyncEnabled(){syncing=true;try{enabled.IsOn=store.Current.Enabled;}finally{syncing=false;}}
+        Loaded+=(_,_)=>{store.Changed+=SyncEnabled;SyncEnabled();};
+        Unloaded+=(_,_)=>store.Changed-=SyncEnabled;
+        enabled.Toggled+=(_,_)=>{
+            if(syncing)return;var value=enabled.IsOn;
+            Run(async()=>{try{await store.UpdateAsync(v=>v with{Enabled=value});}catch{SyncEnabled();throw;}});
+        };
+        Children.Add(Row("ui.desktop.show",enabled));
         var size=new Slider{Minimum=24,Maximum=48,StepFrequency=2,Value=store.Current.Size,MinWidth=160};
         size.ValueChanged+=(_,_)=>pendingSize=size.Value;
         size.PointerCaptureLost+=(_,_)=>SaveSize();size.KeyUp+=(_,_)=>SaveSize();
