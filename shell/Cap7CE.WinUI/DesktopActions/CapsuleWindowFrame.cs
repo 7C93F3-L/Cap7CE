@@ -5,6 +5,8 @@ namespace Cap7CE.WinUI.DesktopActions;
 // The capsule HWND alone owns non-client policy and transparent-corner hit testing.
 internal sealed class CapsuleWindowFrame : IDisposable
 {
+    private const int GwlExStyle=-20,WsExNoActivate=0x08000000;
+    private const int WmMouseActivate=0x21,MaNoActivate=3;
     private readonly Window window;
     private readonly nint handle;
     private readonly Subclass callback;
@@ -16,6 +18,7 @@ internal sealed class CapsuleWindowFrame : IDisposable
         callback=ProcessMessage;
         if(!SetWindowSubclass(handle,callback,8401,0))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
         var style=GetWindowLongPtrW(handle,-16);SetWindowLongPtrW(handle,-16,(style&~(nint)0x00cf0000)|(nint)unchecked((int)0x80000000));
+        SetWindowLongPtrW(handle,GwlExStyle,GetWindowLongPtrW(handle,GwlExStyle)|WsExNoActivate);
         SetWindowPos(handle,0,0,0,0,0,0x37);
         window.AppWindow.Changed+=Changed;
         Apply();CapsuleTransparency.Enable(handle);
@@ -37,6 +40,7 @@ internal sealed class CapsuleWindowFrame : IDisposable
     }
     private nint ProcessMessage(nint hwnd,uint message,nuint wParam,nint lParam,nuint id,nuint data)
     {
+        if(message==WmMouseActivate)return MaNoActivate; // Deliver the click without activating the capsule.
         if(message==0x14&&CapsuleTransparency.Clear(hwnd,(nint)wParam))return 1;
         if(message==0x31e){CapsuleTransparency.Enable(hwnd);Apply();return 0;}
         if(message==0x84&&GetWindowRect(hwnd,out var bounds)){

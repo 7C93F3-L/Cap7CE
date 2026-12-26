@@ -35,6 +35,9 @@ module.exports = read => {
   assert(capsule.includes('next.Opened+=') && capsule.includes('next.Closed+=') && capsule.includes('ReferenceEquals(menu,next)')
     && capsule.includes('pill.SetExpanded(false,inside)'), 'capsule highlight follows the current flyout lifetime and reconciles pointer position after closing');
   const frame = read(base + 'CapsuleWindowFrame.cs');
+  assert(frame.includes('GetWindowLongPtrW(handle,GwlExStyle)|WsExNoActivate') && frame.includes('if(message==WmMouseActivate)return MaNoActivate')
+    && capsule.includes('AppWindow.Show(false)') && capsule.includes('pill.IsTabStop=false') && capsule.includes('pill.AllowFocusOnInteraction=false')
+    && !/pill\.(?:Preview)?KeyDown|SetForegroundWindow\(/.test(capsule+frame), 'the capsule must accept pointer input without attracting keyboard focus or redirecting it to another application');
   assert(frame.includes('PreferredMinimumWidth=1') && frame.includes('PreferredMinimumHeight=1') && frame.includes('DwmSetWindowAttribute(handle,2')
     && frame.includes('args.DidPositionChange') && frame.includes('CapsuleShape.Contains') && frame.includes('CapsuleTransparency.Clear') && frame.includes('message==0x83') && frame.includes('message==0x24') && frame.includes('RemoveWindowSubclass') && frame.includes('window.AppWindow.Changed-=Changed'), 'capsule frame must own small-window sizing, decoration suppression, shape refresh and teardown');
   assert(!frame.includes('SetWindowRgn') && !frame.includes('CreateRoundRectRgn'), 'capsule edges must retain compositor antialiasing rather than integer region clipping');

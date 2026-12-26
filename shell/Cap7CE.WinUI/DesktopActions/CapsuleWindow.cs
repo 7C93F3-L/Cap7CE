@@ -42,8 +42,8 @@ internal sealed class CapsuleWindow : Window
         pill.PointerCanceled+=(_,_)=>{pressed=false;CancelClick();};
         pill.PointerCaptureLost+=(_,_)=>{if(pressed){pressed=false;CancelClick();}};
         clickTimer.Tick+=(_,_)=>{clickTimer.Stop();if(closed)return;if(clicks.TakeMenu(Environment.TickCount64))ShowMenu();else ArmClick();};
-        pill.KeyDown+=(_,e)=>{if(e.Key is Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Space){e.Handled=true;ShowMenu();}};
-        pill.IsTabStop=true;Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pill,AppLanguage.Text("ui.desktop.capsule"));
+        pill.IsTabStop=false;pill.AllowFocusOnInteraction=false;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pill,AppLanguage.Text("ui.desktop.capsule"));
         AppWindow.Changed+=(_,_)=>{if(shown&&!closed){RefreshShadow();if(!pressed&&Dpi()!=appliedDpi)DispatcherQueue.TryEnqueue(()=>{if(!closed&&!pressed)Configure();});}};
         Activated+=(_,e)=>{if(e.WindowActivationState==WindowActivationState.Deactivated&&!pressed)CancelClick();if(shown&&!closed)RefreshShadow();};
         Closed+=(_,_)=>{closed=true;CancelClick();shadow.Dispose();menu?.Hide();SystemBackdrop=null;frame.Dispose();};
