@@ -22,16 +22,18 @@ const root = path.resolve(__dirname, '..');
   const stage = path.join(root, 'release', `winui-installer-stage-${Date.now()}`);
   fs.mkdirSync(stage);
   const app = path.join(stage, 'app');
+  const cli = require('./cli-runtime-stage.cjs')(payload, stage);
   fs.cpSync(payload, app, { recursive: true, filter: p => {
     const first = path.relative(payload, p).split(path.sep)[0];
     if (fs.lstatSync(p).isSymbolicLink()) throw new Error('Installer payload contains a link.');
-    return !['models', 'llama.cpp', 'shell', 'Start-Cap7CE.cmd', 'README.txt'].includes(first);
+    return !cli.shared.has(p) && !['models', 'llama.cpp', 'shell', 'Start-Cap7CE.cmd', 'README.txt'].includes(first);
   }});
   // Pair the installed apphost name with its PRI lookup name; keep the original PRI for assembly-qualified resources.
   fs.cpSync(path.join(payload, 'shell/artifacts/winui'), app, { recursive: true });
   fs.renameSync(path.join(app, 'Cap7CE.WinUI.exe'), path.join(app, 'Cap7CE.exe'));
   fs.copyFileSync(path.join(app, 'Cap7CE.WinUI.pri'), path.join(app, 'Cap7CE.pri'));
   fs.writeFileSync(path.join(app, 'cap7ce-native.json'), JSON.stringify({ ...marker, layout: 'installed-app' }));
+  fs.writeFileSync(path.join(app, 'cli/shared-runtime.json'), JSON.stringify(cli.names));
   const notices = path.join(app, 'licenses/installer');
   fs.mkdirSync(notices, { recursive: true });
   for (const file of ['LGPL.txt', 'LGPL_CLARIFICATION.txt', 'ReadMe.txt'])
@@ -42,7 +44,7 @@ const root = path.resolve(__dirname, '..');
     sum + (entry.isDirectory() ? size(path.join(directory, entry.name)) : fs.statSync(path.join(directory, entry.name)).size), 0);
   const output = path.join(root, 'release/nsis-installer');
   fs.mkdirSync(output, { recursive: true });
-  run(compiler.path, ['/WX', '/INPUTCHARSET', 'UTF8', '/V2', `/DPROJECT_DIR=${root}`, `/DSTAGED_APP=${app}`,
+  run(compiler.path, ['/WX', '/INPUTCHARSET', 'UTF8', '/V2', `/DPROJECT_DIR=${root}`, `/DSTAGED_APP=${app}`, `/DCLI_RUNTIME=${cli.include}`,
     `/DTOOLCHAIN_DIR=${tools.directory}`, `/DVERSION=${marker.version}`, `/DESTIMATED_SIZE=${Math.ceil(size(app) / 1024)}`,
     `/DOUTPUT_FILE=${path.join(output, `Cap7CE-Setup-${marker.version}-x64.exe`)}`, 'build/native-installer.nsi']);
   run(process.execPath, ['scripts/native-installer-smoke.cjs']);

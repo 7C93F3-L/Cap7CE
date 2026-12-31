@@ -37,6 +37,8 @@ The AI action's Sparkle Regular/Filled vector geometry comes from Microsoft's [F
 | `sharp` | Apache-2.0 |
 | `@img/sharp-win32-x64` / bundled libvips components | Apache-2.0 AND LGPL-3.0-or-later |
 | `pako` | MIT AND Zlib |
+| ModelContextProtocol.Core 2.5.0 | Apache-2.0, © Model Context Protocol a Series of LF Projects, LLC |
+| Microsoft.Extensions.AI.Abstractions, DependencyInjection.Abstractions, Logging.Abstractions and System.Diagnostics.DiagnosticSource | MIT, .NET Foundation and Contributors |
 | Microsoft.Data.Sqlite / Microsoft.Data.Sqlite.Core 10.0.12 | MIT; used by the Core catalog capability |
 | SQLitePCLRaw 2.1.12 packages | Apache-2.0; used by the opt-in .NET Core catalog capability |
 | SQLite native library supplied through SQLitePCLRaw | SQLite is in the public domain; the packaging components remain Apache-2.0 |

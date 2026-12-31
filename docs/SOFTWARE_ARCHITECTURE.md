@@ -84,7 +84,7 @@ AssetTile在UI低优先级提交缩略图前复核取消状态，相同绑定的
 
 - `shell/Cap7CE.WinUI`：原生窗口、托盘、设置、预览及交互编排，复用统一窗口/导航动作。
 - `shell/Cap7CE.QueryHost`：隔离测试库使用的只读查询宿主，不随正常安装器分发；正式产品连接独立Core宿主，WinUI不直接访问Catalog SQLite。
-- [`shell/Cap7CE.CLI`](CLI_MCP.md) 供外部应用和本地 Agent 试用。命令行和 MCP stdio 共用 IndexSearch，只经 Core Catalog 的 SearchReader 校验和查询已有索引。默认路径由 CatalogV2Database.DefaultCatalogPath 与产品宿主共享。外部读取使用独立的只读连接，禁用连接池，空闲期间释放文件句柄。没有主窗口、产品宿主启动、Reader、索引维护或关键词写入入口。开发构建输出到 `shell/artifacts/cli`，与 Core 和 WinUI 的运行时依赖分开，当前不进入安装包。边界由 `scripts/cli-architecture-check.cjs` 和 `npm run test:cli` 检查。
+- [`shell/Cap7CE.CLI`](CLI_MCP.md) 供外部应用和本地 Agent 调用。命令行和 MCP stdio 共用 IndexSearch，只经 Core Catalog 的 SearchReader 校验和查询已有索引。默认路径由 CatalogV2Database.DefaultCatalogPath 与产品宿主共享。外部读取使用独立的只读连接，禁用连接池，空闲期间释放文件句柄。没有主窗口、产品宿主启动、Reader、索引维护或关键词写入入口。开发构建输出到 `shell/artifacts/cli`，安装版位于 `app/cli`。制作 NSIS 安装包时逐字节比对 CLI 与 Core 宿主同名二进制文件，只有内容相同的文件才从 CLI 负载中省略。安装时按构建生成的固定清单创建硬链接，失败则复制，不覆盖已有目标。存在版本差异的 DLL 始终独立分发。边界由 `scripts/cli-architecture-check.cjs` 和 `npm run test:cli` 检查。
 - `core/src`：产品 Core、Reader 协议/宿主、Catalog、文件操作、属性任务与安装能力。
 - `core/node`：独立固定 Node 运行库的解析、预览、模型及缓存领域。实现只依赖本目录和明确的第三方解析依赖。
 - `core/shared`：原生 Node 领域及资源生成共用的类型契约；不含旧界面控制器。SearchState/快捷键类型仅保留资源生成实际使用的声明。
@@ -170,7 +170,7 @@ native-runtime-notices在发布阶段从已还原的NuGet清单、发布后的.N
 
 应用文件替换阶段保留Core、NtfsReader和CapabilitySetup归属/恢复状态，不删除独立能力的管理记录；随后由正式Setup事务更新搜索组件。组件卸载失败时NSIS保留退出码与返回结果到当前用户临时目录的cap7ce-uninstall-core.log，并中止后续应用及用户数据清理；不自动接管缺失归属记录的组件。用户数据选项只提供选择，实际清理统一由customRemoveFiles在组件移除后、应用本体及登记删除前调用；明确切换到当前用户路径，逐项验证目标已不存在。cap7ce-uninstall-data.log追加记录全部实际路径、删除后属性和Win32错误；失败中止并保留卸载入口供重试，更新模式跳过此步骤。应用清理末尾只以非递归删除清除空容器，不移除仍有模型或组件的目录。
 
-`npm run build` 先验证原生源码边界和类型，再打包固定 Node 运行库、发布 Core/QueryHost、生成资源并构建 WinUI。`npm run dev` 使用 shell/run.ps1，在正常交互桌面环境启动，避免开发工具的 AppData 重定向；构建保护正在运行的程序。
+`npm run build` 先验证原生源码边界和类型，再打包固定 Node 运行库、发布 Core、QueryHost 和 CLI、生成资源并构建 WinUI。`npm run dev` 使用 shell/run.ps1，在正常交互桌面环境启动，避免开发工具的 AppData 重定向；构建保护正在运行的程序。
 
 `npm run pack` 生成自包含多文件目录，`dist:portable` 生成 ZIP，`dist:installer` 由 `native-installer-build.cjs` 暂存原生目录并直接编译 `build/native-installer.nsi`，输出到 `release/nsis-installer`。独立工具链由 `native-installer-tools.cjs` 从官方来源下载并校验固定 SHA-256，缓存在忽略目录 `artifacts/toolchains`：NSIS 3.12、7-Zip 25.01、StdUtils 1.14 和 WinShell 20121005。不依赖 Electron 或 electron-builder，载荷不包含 app.asar/Chromium。不得把源码构建等同于安装包验收。
 

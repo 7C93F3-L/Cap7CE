@@ -54,8 +54,10 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright © 2026 7C93F3-L"
 !insertmacro MUI_UNPAGE_FINISH
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "SimpChinese"
-LangString closeApplication 1033 "Close Cap7CE, including its tray icon, then retry."
-LangString closeApplication 2052 "请退出 Cap7CE（包括托盘）后重试。"
+LangString closeApplication 1033 "Close Cap7CE, including the tray icon and any Cap7CE CLI or MCP sessions, then retry."
+LangString closeApplication 2052 "请退出 Cap7CE（包括托盘），关闭正在使用的 Cap7CE 命令行或 MCP 会话后重试。"
+LangString cliRuntimeFailed 1033 "Could not install the Cap7CE command-line runtime."
+LangString cliRuntimeFailed 2052 "无法安装 Cap7CE 命令行运行库。"
 LangString invalidInstallDirectory 1033 "This directory contains an unknown app folder or a directory link. Choose another directory."
 LangString invalidInstallDirectory 2052 "此目录包含未知 app 文件夹或目录链接，请选择其他目录。"
 
@@ -124,6 +126,19 @@ Function LaunchApplication
   ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\Cap7CE.lnk" "open" ""
 FunctionEnd
 
+!macro ShareCliFile name
+  StrCpy $1 "$INSTDIR\app\cli\${name}"
+  StrCpy $2 "$INSTDIR\app\core\artifacts\development-product-host\${name}"
+  System::Call 'kernel32::CreateHardLinkW(w r1, w r2, p 0)i.r0'
+  ${If} $0 == 0
+    System::Call 'kernel32::CopyFileW(w r2, w r1, i 1)i.r0'
+    ${If} $0 == 0
+      SetErrorLevel 3
+      Abort "$(cliRuntimeFailed)"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 Section "Cap7CE" MainSection
   SectionIn RO
   Call RequireStopped
@@ -146,6 +161,7 @@ Section "Cap7CE" MainSection
   ${EndIf}
   SetOutPath "$INSTDIR\app"
   File /r "${STAGED_APP}\*.*"
+  !include "${CLI_RUNTIME}"
   SetOutPath "$INSTDIR"
   CreateDirectory "$INSTDIR\models"
   CreateDirectory "$INSTDIR\llama.cpp"

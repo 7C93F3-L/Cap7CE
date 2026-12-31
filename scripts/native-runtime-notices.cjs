@@ -17,7 +17,17 @@ module.exports = (root, output) => {
     const license = metadata.match(/<license\b[^>]*>([^<]+)<\/license>/)?.[1] ?? 'See distributed notices';
     const files = fs.readdirSync(source).filter(file => /license|notice/i.test(file) && fs.statSync(path.join(source, file)).isFile());
     for (const file of files) fs.copyFileSync(path.join(source, file), path.join(destination, file));
-    if (fallback) {
+    if (fallback === 'cli') {
+      const text = { MIT: 'LICENSE-MIT', 'Apache-2.0': 'LICENSE-APACHE-2.0' }[license];
+      if (!text) throw new Error(`Review CLI license for ${name}: ${license}`);
+      fs.copyFileSync(path.join(root, 'third_party/core-dependencies', text), path.join(destination, text));
+      files.push(text);
+      const copyright = metadata.match(/<copyright>([^<]+)<\/copyright>/)?.[1];
+      if (copyright) {
+        fs.writeFileSync(path.join(destination, 'copyright.txt'), copyright + '\n');
+        files.push('copyright.txt');
+      }
+    } else if (fallback) {
       fs.copyFileSync(path.join(root, 'third_party', fallback, 'LICENSE'), path.join(destination, 'LICENSE'));
       fs.copyFileSync(path.join(root, 'third_party', fallback, 'SOURCE.txt'), path.join(destination, 'SOURCE.txt'));
       files.push('LICENSE', 'SOURCE.txt');
@@ -29,6 +39,12 @@ module.exports = (root, output) => {
     if (library.type !== 'package' || identity.startsWith('Microsoft.Windows.SDK.BuildTools')) continue;
     const [name, version] = identity.split('/');
     copyPackage(name, version, library.path, name === 'Markdig' ? 'markdig' : name === 'AngleSharp' ? 'anglesharp' : null);
+  }
+  const cli = JSON.parse(fs.readFileSync(path.join(root, 'shell/artifacts/obj/Cap7CE.CLI/project.assets.json')));
+  for (const [identity, library] of Object.entries(cli.libraries)) {
+    if (library.type !== 'package' || assets.libraries[identity]) continue;
+    const [name, version] = identity.split('/');
+    copyPackage(name, version, library.path, 'cli');
   }
   const config = JSON.parse(fs.readFileSync(path.join(output, 'shell/artifacts/winui/Cap7CE.WinUI.runtimeconfig.json')));
   for (const framework of config.runtimeOptions.includedFrameworks ?? []) {
@@ -56,6 +72,6 @@ module.exports = (root, output) => {
     components.push({ ecosystem: 'npm', name, version, license: 'Apache-2.0', notices });
   }
   fs.writeFileSync(path.join(target, 'components.json'), JSON.stringify({ product: 'Cap7CE', version: require('../package.json').version,
-    scope: 'WinUI NuGet/runtime and independent Node packages; Core and native helper notices remain beside their payloads', components }, null, 2) + '\n');
+    scope: 'WinUI and CLI NuGet/runtime and independent Node packages; Core and native helper notices remain beside their payloads', components }, null, 2) + '\n');
   console.log(`Runtime notices published: ${components.length} locked dependency records.`);
 };

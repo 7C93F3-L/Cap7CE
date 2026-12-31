@@ -12,6 +12,7 @@ const publish = (project, destination, properties = []) => {
 };
 publish('shell/Cap7CE.WinUI/Cap7CE.WinUI.csproj', 'shell/artifacts/winui', ['-p:Platform=x64']);
 publish('core/src/Cap7CE.Core.Host/Cap7CE.Core.Host.csproj', 'core/artifacts/development-product-host', ['-p:P38ProductProfile=true']);
+publish('shell/Cap7CE.CLI/Cap7CE.CLI.csproj', 'cli', ['-p:CliVersion=' + version]);
 for (const folder of ['core/artifacts/configuration-host', 'core/artifacts/file-operations-host', 'native/artifacts/core-visuals/v1',
   'native/artifacts/metadata-media/v1', 'artifacts/metadata-worker/v1']) {
   const source = path.join(root, folder); if (!fs.existsSync(source)) throw new Error(`Missing runtime: ${folder}`);

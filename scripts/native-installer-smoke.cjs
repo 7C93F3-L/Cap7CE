@@ -16,6 +16,18 @@ const marker=JSON.parse(fs.readFileSync(path.join(app,'cap7ce-native.json'),'utf
 assert.equal(marker.layout,'installed-app');
 const notices=JSON.parse(fs.readFileSync(path.join(app,'licenses/components.json'),'utf8'));
 assert.equal(notices.version,version);
+const cli=path.join(app,'cli');
+const shared=JSON.parse(fs.readFileSync(path.join(cli,'shared-runtime.json'),'utf8'));
+assert(shared.includes('coreclr.dll') && !shared.includes('System.Diagnostics.DiagnosticSource.dll'));
+assert(notices.components.some(item=>item.name==='ModelContextProtocol.Core' && item.license==='Apache-2.0'));
+for(const file of shared) {
+  assert(/^[a-z0-9_][a-z0-9_.-]*\.(dll|exe)$/i.test(file));
+  fs.copyFileSync(path.join(app,'core/artifacts/development-product-host',file),path.join(cli,file),fs.constants.COPYFILE_EXCL);
+}
+const cliCheck=spawnSync('dotnet',['run','--project','shell/Cap7CE.CLI.Tests','-c','Release','--',path.join(cli,'Cap7CE.CLI.exe')],
+  {cwd:root,encoding:'utf8',windowsHide:true,timeout:120000});
+assert.equal(cliCheck.status,0,cliCheck.stdout+cliCheck.stderr);
+console.log(cliCheck.stdout.trim());
 for(const name of ['Markdig','AngleSharp','Microsoft.WindowsAppSDK','Microsoft.NETCore.App.Runtime.win-x64']) {
   const component=notices.components.find(item=>item.name===name);assert(component,`Missing runtime notice: ${name}`);
   for(const file of component.files)assert(fs.statSync(path.join(app,'licenses',file)).size>100,`Empty runtime notice: ${file}`);

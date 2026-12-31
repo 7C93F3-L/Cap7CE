@@ -41,6 +41,11 @@ SectionEnd
 `);
   run(compiler.path, ['/WX', '/V2', '/INPUTCHARSET', 'UTF8', stub]);
   put(path.join(payload, 'cap7ce-native.json'), '{"layout":"installed-app"}');
+  const sharedFile = 'core/artifacts/development-product-host/shared.dll';
+  put(path.join(payload, sharedFile), 'identical runtime');
+  put(path.join(payload, 'cli/private.dll'), 'CLI only');
+  const cliInclude = path.join(fixture, 'cli-runtime.nsh');
+  put(cliInclude, '!insertmacro ShareCliFile "shared.dll"\n');
   const hook = path.join(fixture, 'lifecycle.nsh');
   let lifecycle = fs.readFileSync(path.join(project, 'build/installer-custom.nsh'), 'utf8');
   for (const [from, to] of [['$PROGRAMFILES64', 'programs'], ['$LOCALAPPDATA', 'local'], ['$APPDATA', 'roaming']])
@@ -63,7 +68,7 @@ SectionEnd
   const installer = path.join(fixture, 'Cap7CE-Fixture.exe'), script = path.join(fixture, 'setup.nsi');
   fs.writeFileSync(script, source);
   run(compiler.path, ['/WX', '/V2', '/INPUTCHARSET', 'UTF8', `/DPROJECT_DIR=${project}`, `/DTOOLCHAIN_DIR=${tools.directory}`,
-    `/DSTAGED_APP=${payload}`, '/DVERSION=2.0.0', '/DESTIMATED_SIZE=1', `/DOUTPUT_FILE=${installer}`, script]);
+    `/DSTAGED_APP=${payload}`, `/DCLI_RUNTIME=${cliInclude}`, '/DVERSION=2.0.0', '/DESTIMATED_SIZE=1', `/DOUTPUT_FILE=${installer}`, script]);
   for (const folder of ['desktop', 'start-menu']) fs.mkdirSync(path.join(fixture, folder));
   run('reg.exe', ['add', 'HKCU\\' + registration, '/v', 'InstallLocation', '/d', installed, '/f', '/reg:64']);
   put(path.join(installed, 'app/Cap7CE.exe'));
@@ -73,6 +78,17 @@ SectionEnd
   put(path.join(installed, 'llama.cpp/runtime/llama-server.exe'));
   put(path.join(fixture, 'local/Cap7CE/config.json'));
   run(installer, ['/S']);
+  const cliFile = path.join(installed, 'app/cli/shared.dll');
+  const hostFile = path.join(installed, 'app', sharedFile);
+  assert.equal(fs.statSync(cliFile, { bigint: true }).ino, fs.statSync(hostFile, { bigint: true }).ino);
+  assert.equal(fs.readFileSync(path.join(installed, 'app/cli/private.dll'), 'utf8'), 'CLI only');
+  // Repeat the upgrade with hard links unavailable, verifying the actual NSIS copy path.
+  fs.writeFileSync(script, source.replace("System::Call 'kernel32::CreateHardLinkW(w r1, w r2, p 0)i.r0'", 'StrCpy $0 0'));
+  run(compiler.path, ['/WX', '/V2', '/INPUTCHARSET', 'UTF8', `/DPROJECT_DIR=${project}`, `/DTOOLCHAIN_DIR=${tools.directory}`,
+    `/DSTAGED_APP=${payload}`, `/DCLI_RUNTIME=${cliInclude}`, '/DVERSION=2.0.0', '/DESTIMATED_SIZE=1', `/DOUTPUT_FILE=${installer}`, script]);
+  run(installer, ['/S']);
+  assert.notEqual(fs.statSync(cliFile, { bigint: true }).ino, fs.statSync(hostFile, { bigint: true }).ino);
+  assert.equal(fs.readFileSync(cliFile, 'utf8'), 'identical runtime');
   assert(!fs.existsSync(path.join(installed, 'app/old-only.txt')), 'upgrade must replace app files');
   assert(fs.readFileSync(path.join(installed, 'app/called.txt'), 'utf8').includes('--install-search-service'));
   for (const file of ['Cap7CE.lnk', 'models/model.gguf', 'llama.cpp/runtime/llama-server.exe', 'Uninstall Cap7CE.exe'])

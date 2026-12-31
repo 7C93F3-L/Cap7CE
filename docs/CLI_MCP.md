@@ -1,13 +1,15 @@
-# 试用 Cap7CE 本地搜索
+# Cap7CE 本地搜索
 
-在 Windows x64 开发环境执行 `npm run build` 后，入口位于 `shell\artifacts\cli\Cap7CE.CLI.exe`。需要 .NET 10 x64 运行时。保留整个目录，避免与 Core 宿主混放依赖。当前安装版不含此入口。
+从 2.0.9 起，安装目录中的 `app\cli\Cap7CE.CLI.exe` 自带运行环境。安装时不修改 PATH，不注册或启动 MCP。更新和卸载前请退出 Cap7CE，并关闭调用它的 MCP 会话。
+
+开发构建执行 `npm run build` 后，入口位于 `shell\artifacts\cli\Cap7CE.CLI.exe`，需要 .NET 10 x64 运行时。请保留整个目录。
 
 ## 命令行
 
-在仓库根目录打开 PowerShell，使用建库时的 Windows 账户和普通权限。
+在安装目录打开 PowerShell，使用建库时的 Windows 账户和普通权限。
 
 ```powershell
-$cli = (Resolve-Path .\shell\artifacts\cli\Cap7CE.CLI.exe).Path
+$cli = (Resolve-Path .\app\cli\Cap7CE.CLI.exe).Path
 & $cli search "架子灯" --drive E --ext png --limit 20
 ```
 
@@ -35,7 +37,7 @@ $cli = (Resolve-Path .\shell\artifacts\cli\Cap7CE.CLI.exe).Path
 {
   "mcpServers": {
     "cap7ce": {
-      "command": "C:\\tools\\Cap7CE\\cli\\Cap7CE.CLI.exe",
+      "command": "C:\\Program Files\\Cap7CE\\app\\cli\\Cap7CE.CLI.exe",
       "args": ["mcp"]
     }
   }

@@ -53,6 +53,8 @@ Cap7CE 是一款面向 Windows 的本地文件搜索、浏览与预览工具。�
 
 ### 下载与安装
 
+外部应用可以通过安装目录中的 `app\cli\Cap7CE.CLI.exe` 查询已有索引。使用 Agent 时需手动配置本地 MCP。详见 [命令行和 MCP 搜索](docs/CLI_MCP.md)。
+
 请从 [GitHub Releases](https://github.com/7C93F3-L/Cap7CE/releases/tag/v2.0.9) 下载 `Cap7CE-Setup-2.0.9-x64.exe`。安装器支持选择最终安装目录、创建开始菜单和桌面快捷方式。安装时默认配置搜索服务；首次运行可按引导选择建库范围。软件内可自动检查新版并发送系统通知；下载及安装仍由用户主动确认。
 
 原生界面配置及日志位于 `%LOCALAPPDATA%\Cap7CE-PhaseF`；Core索引、用户配置、属性及缓存位于 `%LOCALAPPDATA%\Cap7CE`。安装根目录保留启动快捷方式、卸载程序、`models` 与 `llama.cpp`，程序及依赖集中在 `app` 子目录。卸载时只有明确勾选对应清理选项才会删除用户数据、模型或AI运行时。
@@ -243,6 +245,8 @@ Source files, indexes, caches, models, and runtime settings remain on the local 
 The installer is currently unsigned, so Windows may show an Unknown Publisher or SmartScreen warning when it is first run.
 
 ### Download and installation
+
+External apps can query the existing index using `app\cli\Cap7CE.CLI.exe` in the installation directory. Local MCP access requires explicit client configuration. See [CLI and MCP search](docs/CLI_MCP.md).
 
 Download `Cap7CE-Setup-2.0.9-x64.exe` from [GitHub Releases](https://github.com/7C93F3-L/Cap7CE/releases/tag/v2.0.9). The installer lets you choose the installation directory, creates shortcuts, and configures the search service. Missing .NET prerequisites are installed through the Microsoft runtime installer. The first-run prompt can start indexing or open settings to choose drives. In-app updates can check automatically and notify you when a new version is available. Downloading and launching the installer require explicit user actions.
 
