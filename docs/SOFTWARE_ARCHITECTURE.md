@@ -84,6 +84,7 @@ AssetTile在UI低优先级提交缩略图前复核取消状态，相同绑定的
 
 - `shell/Cap7CE.WinUI`：原生窗口、托盘、设置、预览及交互编排，复用统一窗口/导航动作。
 - `shell/Cap7CE.QueryHost`：隔离测试库使用的只读查询宿主，不随正常安装器分发；正式产品连接独立Core宿主，WinUI不直接访问Catalog SQLite。
+- [`shell/Cap7CE.CLI`](CLI_MCP.md) 供外部应用和本地 Agent 试用。命令行和 MCP stdio 共用 IndexSearch，只经 Core Catalog 的 SearchReader 校验和查询已有索引。默认路径由 CatalogV2Database.DefaultCatalogPath 与产品宿主共享。外部读取使用独立的只读连接，禁用连接池，空闲期间释放文件句柄。没有主窗口、产品宿主启动、Reader、索引维护或关键词写入入口。开发构建输出到 `shell/artifacts/cli`，与 Core 和 WinUI 的运行时依赖分开，当前不进入安装包。边界由 `scripts/cli-architecture-check.cjs` 和 `npm run test:cli` 检查。
 - `core/src`：产品 Core、Reader 协议/宿主、Catalog、文件操作、属性任务与安装能力。
 - `core/node`：独立固定 Node 运行库的解析、预览、模型及缓存领域。实现只依赖本目录和明确的第三方解析依赖。
 - `core/shared`：原生 Node 领域及资源生成共用的类型契约；不含旧界面控制器。SearchState/快捷键类型仅保留资源生成实际使用的声明。

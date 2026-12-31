@@ -103,7 +103,8 @@ module.exports = (root, sourceFiles, failures) => {
     "core/src/Cap7CE.Core.Catalog/Queries/CatalogEntryScopedSource.cs": 25,
     "core/src/Cap7CE.Core.Catalog/Queries/CatalogQueryPageProjection.cs": 30,
     "core/src/Cap7CE.Core.Catalog/Queries/CatalogTextCandidateSql.cs": 65,
-    "core/src/Cap7CE.Core.Catalog/CatalogV2Database.cs": 1032,
+    "core/src/Cap7CE.Core.Catalog/CatalogV2Database.cs": 1029,
+    "core/src/Cap7CE.Core.Catalog/CatalogV2Access.cs": 40,
     "core/src/Cap7CE.Core.Catalog/CatalogV2Connection.cs": 30
   })) if (fs.readFileSync(path.join(root, file), "utf8").split(/\r?\n/).length > cap)
     failures.push(`${file} exceeds its entry metadata boundary.`);

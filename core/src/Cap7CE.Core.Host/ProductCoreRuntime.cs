@@ -52,12 +52,7 @@ public sealed class ProductCoreRuntime : IAsyncDisposable, MetadataScheduling.IM
     public bool MaintenanceEnabled { get; private set; }
     public bool FileEntryModeEnabled { get; private set; }
 
-    public static string DefaultCatalogPath()
-    {
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (string.IsNullOrWhiteSpace(local)) throw new InvalidOperationException("local-app-data-unavailable");
-        return Path.Combine(local, "Cap7CE", "Core", "v1", "catalog.db");
-    }
+    public static string DefaultCatalogPath() => CatalogV2Database.DefaultCatalogPath();
 
     public async Task InitializeAsync(CancellationToken token = default, Action<string>? startupStage = null)
     {

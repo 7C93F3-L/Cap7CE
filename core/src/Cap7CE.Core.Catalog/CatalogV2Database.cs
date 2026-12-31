@@ -879,9 +879,6 @@ public sealed partial class CatalogV2Database
         return await reader.ReadAsync(token) ? ReadVolume(reader) : null;
     }
 
-    internal Task<SqliteConnection> OpenAsync(bool readOnly, CancellationToken token, bool requireExisting = false, bool pooling = true) =>
-        CatalogV2Connection.OpenAsync(databasePath, readOnly, requireExisting, pooling, token);
-
     private static async Task<long> ReadRevisionAsync(
         SqliteConnection connection,
         SqliteTransaction? transaction,

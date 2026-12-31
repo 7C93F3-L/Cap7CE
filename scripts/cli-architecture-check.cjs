@@ -1,0 +1,19 @@
+const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+const root = path.resolve(__dirname, '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+const project = read('shell/Cap7CE.CLI/Cap7CE.CLI.csproj');
+assert.deepEqual([...project.matchAll(/ProjectReference Include="([^"]+)"/g)].map(m => m[1]),
+  ['../../core/src/Cap7CE.Core.Catalog/Cap7CE.Core.Catalog.csproj']);
+const limits = { 'IndexSearch.cs': 115, 'Program.cs': 65, 'SearchServer.cs': 65 };
+const files = fs.readdirSync(path.join(root, 'shell/Cap7CE.CLI'), { recursive: true }).filter(f => f.endsWith('.cs'));
+assert.deepEqual(files.sort(), Object.keys(limits));
+for (const file of files) {
+  const source = read('shell/Cap7CE.CLI/' + file);
+  assert(source.split(/\r?\n/).length <= limits[file], file + ' exceeds CLI boundary');
+  assert(!/Core\.Host|Core\.Reader|Microsoft\.Data\.Sqlite|Process\.|HttpClient|InitializeAsync|new CatalogV2Database\(|File\.(?!Exists)|Directory\./.test(source), file + ' must only query an existing index');
+}
+const access = read('core/src/Cap7CE.Core.Catalog/CatalogV2Access.cs');
+assert(access.includes('ExternalReader && !readOnly') && access.includes('pooling && !ExternalReader'));
+assert.deepEqual([...access.matchAll(/database\.(\w+)Async\(/g)].map(m => m[1]), ['ReadRevision', 'ReadVolumes', 'Query']);
+assert(read('shell/Cap7CE.CLI/IndexSearch.cs').includes('new CatalogV2Database.SearchReader(path)'));
+console.log('External search boundary passed.');
