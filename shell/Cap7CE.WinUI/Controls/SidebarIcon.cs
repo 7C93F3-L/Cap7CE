@@ -112,8 +112,9 @@ public sealed class SidebarIcon : UserControl
         var canvas=new Canvas {Width=asset?.Width??24,Height=asset?.Height??24};
         if(OutlinePath.Length>0)canvas.Children.Add(Shape(OutlinePath,true));
         else if(asset is not null) canvas.Children.Add(Shape(asset.Path,false));
-        else if(Kind is "top" or "right")
+        else if(Kind is "left" or "top" or "right")
         {
+            if(Kind=="left")canvas.RenderTransform=new ScaleTransform {CenterX=12,ScaleX=-1};
             // SVG strokes straddle the outline; Rectangle would inset its stroke into Width/Height.
             canvas.Children.Add(Shape("M5 4H19 A2 2 0 0 1 21 6 V18 A2 2 0 0 1 19 20 H5 A2 2 0 0 1 3 18 V6 A2 2 0 0 1 5 4 Z",true));
             canvas.Children.Add(Shape(Kind=="top"?"M3 9H21":"M15 4V20",true));

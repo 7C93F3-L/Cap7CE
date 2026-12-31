@@ -14,20 +14,21 @@ internal sealed class SidebarView : UserControl
     private readonly ListView favorites = new() { SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true,
         HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new(0) };
     public event Action<string>? Navigate;
-    public event Action? AddFavorite, Settings, ToggleFilters, ToggleDetails;
+    public event Action? AddFavorite, Settings, ToggleFilters, ToggleDetails, TogglePane;
     private readonly Grid root = new(), directories = new(), heading = new();
-    private readonly StackPanel brandArea;
-    private readonly VariableSizedWrapGrid tools = new() { Orientation = Orientation.Horizontal, ItemWidth = 39, ItemHeight = 34, MaximumRowsOrColumns = 2 };
+    private readonly Button brand;
+    private readonly StackPanel tools = new();
     private readonly TextBlock header = new() { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new(6,0,0,0) };
     private readonly List<(ContentControl Button, TextBlock Label, Grid Content, double Gap, bool Pill)> navigation = [];
-    private readonly ToggleButton filterButton, detailsButton, home;
+    private readonly ToggleButton paneButton, filterButton, detailsButton, home;
+    private readonly SidebarIcon paneIcon = new() { Kind = "left", Width = 22, Height = 22 };
     private readonly SidebarIcon filterIcon = new() { Kind = "top", Width = 22, Height = 22 };
     private readonly SidebarIcon detailsIcon = new() { Kind = "right", Width = 22, Height = 22 };
     private readonly Button add, settings;
     private readonly DataTemplate expandedTemplate, compactTemplate;
     private readonly SidebarFavoriteOrder order;
     private bool? compact;
-    private (bool Compact,bool Brand,bool Filters,bool Details)? appliedLayout;
+    private (bool Compact,bool Overlay,bool Filters,bool Details)? appliedLayout;
     private string activePath = "";
     private bool activeFavorite;
     private Func<Favorite, MenuFlyout>? favoriteMenu;
@@ -37,12 +38,15 @@ internal sealed class SidebarView : UserControl
     {
         root.RowDefinitions.Add(new() { Height = GridLength.Auto }); root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) }); root.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        var brand = new Button { Content = new SidebarIcon { Kind = "logo", Width = 78, Height = 20 }, Style = StyleFor("CapSidebarBrandButton") };
+        HorizontalAlignment=HorizontalAlignment.Left;
+        brand = new Button { Content = new SidebarIcon { Kind = "logo", Width = 78, Height = 20 }, Style = StyleFor("CapSidebarBrandButton") };
         AutomationProperties.SetName(brand,"Cap7CE"); brand.Click += (_, _) => Navigate?.Invoke("");
-        brandArea = new StackPanel(); brandArea.Children.Add(brand); root.Children.Add(brandArea);
+        root.Children.Add(brand);
+        paneButton = PanelButton(paneIcon,"main.collapseSidebar",()=>TogglePane?.Invoke());
         filterButton = PanelButton(filterIcon,"main.filters",()=>ToggleFilters?.Invoke());
         detailsButton = PanelButton(detailsIcon,"main.details",()=>ToggleDetails?.Invoke());
-        tools.Children.Add(filterButton); tools.Children.Add(detailsButton); Grid.SetRow(tools,1); root.Children.Add(tools);
+        tools.Children.Add(paneButton); tools.Children.Add(filterButton); tools.Children.Add(detailsButton);
+        Grid.SetRow(tools,1); root.Children.Add(tools);
         directories.RowDefinitions.Add(new() { Height = GridLength.Auto }); directories.RowDefinitions.Add(new() { Height = GridLength.Auto });
         directories.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         home = new ToggleButton { Style = StyleFor("CapSidebarHomeToggle") };
@@ -65,7 +69,7 @@ internal sealed class SidebarView : UserControl
         L.Label(settings,"main.settings");
         settings.Click += (_,_)=>Settings?.Invoke();
         Grid.SetRow(settings,3); root.Children.Add(settings); Content = root;
-        ApplyLayout(false,true,true,true); SetActiveEntry("",false);
+        ApplyLayout(false,false,true,true); SetActiveEntry("",false);
     }
 
     private static ToggleButton PanelButton(SidebarIcon icon,string label,Action action)
@@ -85,19 +89,24 @@ internal sealed class SidebarView : UserControl
         L.Message(button,ToolTipService.ToolTipProperty,label);L.Message(button,AutomationProperties.NameProperty,label);navigation.Add((button,text,content,gap,pill));
     }
 
-    public void ApplyLayout(bool isCompact,bool showBrand,bool filtersVisible,bool detailsVisible)
+    public void ApplyLayout(bool isCompact,bool overlay,bool filtersVisible,bool detailsVisible)
     {
-        var next=(isCompact,showBrand,filtersVisible,detailsVisible);
+        var next=(isCompact,overlay,filtersVisible,detailsVisible);
+        paneButton.IsChecked = !isCompact;
         if(appliedLayout==next)return;
         appliedLayout=next;
         compact=isCompact;
-        root.Padding = new(0); brandArea.Visibility = showBrand?Visibility.Visible:Visibility.Collapsed;
+        root.Style = overlay&&!isCompact ? StyleFor("CapSidebarOverlay") : null;
+        brand.Visibility = isCompact?Visibility.Collapsed:Visibility.Visible;
+        paneIcon.IsActive = !isCompact;
+        L.Label(paneButton,isCompact?"main.expandSidebar":"main.collapseSidebar");
         directories.Margin = isCompact?new(4,6,4,0):new(6,6,6,0);
         header.Visibility = isCompact?Visibility.Collapsed:Visibility.Visible;
         Grid.SetColumn(add,isCompact?0:1); Grid.SetColumnSpan(add,isCompact?2:1);
-        tools.MaximumRowsOrColumns = isCompact?1:2; tools.ItemWidth = isCompact?32:39; tools.ItemHeight = isCompact?36:34;
+        tools.Orientation = isCompact?Orientation.Vertical:Orientation.Horizontal;
+        tools.Spacing = isCompact?4:5;
         tools.Margin = isCompact?new(4,5,4,23):new(5,5,5,23); tools.HorizontalAlignment = isCompact?HorizontalAlignment.Center:HorizontalAlignment.Left;
-        foreach(var button in new[]{filterButton,detailsButton})button.Width=button.Height=isCompact?32:34;
+        foreach(var button in new[]{paneButton,filterButton,detailsButton})button.Width=button.Height=isCompact?32:34;
         settings.Width=settings.Height=isCompact?32:34;
         settings.Margin=isCompact?new(4,5,4,5):new(5);
         settings.HorizontalAlignment=isCompact?HorizontalAlignment.Center:HorizontalAlignment.Left;

@@ -144,6 +144,11 @@ assert(!/FontIcon|Ui\.Icon\(/.test(read('shell/Cap7CE.WinUI/Controls/SidebarView
 const layoutPolicy = read('shell/Cap7CE.WinUI/Controllers/WorkspaceLayoutPolicy.cs');
 assert(!/Microsoft\.UI|System\.IO|Services|PreferenceStore/.test(layoutPolicy), 'responsive policy must stay independent of UI and persistence');
 assert(read('shell/Cap7CE.WinUI/MainWindow.xaml.cs').includes('WorkspaceLayoutController'), 'main window must compose the shared layout controller');
+const workspaceXaml = read('shell/Cap7CE.WinUI/MainWindow.xaml');
+const workspaceLayout = read('shell/Cap7CE.WinUI/Controllers/WorkspaceLayoutController.cs');
+assert(workspaceXaml.includes('<SplitView ') && !workspaceXaml.includes('SidebarSizer') && workspaceXaml.includes('x:Name="DetailsSizer"')
+  && workspaceLayout.includes('SplitViewDisplayMode.CompactOverlay') && workspaceLayout.includes('SplitViewDisplayMode.CompactInline'),
+  'the sidebar uses native inline and overlay modes, with drag resizing reserved for details');
 const edgeController=read('shell/Cap7CE.WinUI/Controllers/EdgeCollapseController.cs');
 const edgeGeometry=read('shell/Cap7CE.WinUI/Models/EdgeCollapseGeometry.cs');
 const edgeMotion=read('shell/Cap7CE.WinUI/Services/EdgeCollapse/EdgeWindowMotion.cs');

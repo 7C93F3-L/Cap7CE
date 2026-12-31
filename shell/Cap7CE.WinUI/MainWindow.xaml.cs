@@ -48,7 +48,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();MainWindowGeometry.ApplyDefault(this);
         Title=ApplicationIdentity.Name;
-        L.Bind(SidebarSizer,Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty,"main.sidebarWidth");L.Bind(DetailsSizer,Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty,"main.detailsWidth");
+        L.Bind(DetailsSizer,Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty,"main.detailsWidth");
         services=new(Environment.GetEnvironmentVariable("CAP7CE_PHASEF_ROOT")??FindRoot());
         active=new BrowseSession(services);
         workspace=new(services,()=>active,results,toolbar);
@@ -68,16 +68,16 @@ public sealed partial class MainWindow : Window
         metadataFilters=new(services,()=>active,()=>Root.XamlRoot,Notice);filters.MetadataUnavailable+=metadataFilters.Request;
         previewLink=new(item=>item.FullPath,item=>!item.Entry.IsDirectory,results.SelectSingle,item=>preview?.FollowSelection(item),()=>preview?.Close());
         active.NavigationStarting+=preserve=>previewLink.NavigationStarting(active,preserve);active.Changed+=Bind;
-        layout=new(this,Surface,Root,SidebarColumn,DetailsColumn,SidebarHost,FilterHost,MainBorder,DetailsBorder,sidebar,SidebarSizer,DetailsSizer,services.Preferences,Notice);
+        layout=new(this,Surface,Root,FolderSplit,DetailsColumn,FilterHost,MainBorder,DetailsBorder,sidebar,DetailsSizer,services.Preferences,Notice);
         layout.DetailsVisibilityChanged+=visible=>{if(!visible)details.Stop();else if(!minimized)details.Select(results.Selection);};
         layout.HorizontalGridChanged+=value=>{results.SetHorizontal(value);toolbar.SetCompact(value);};
         results.SetHorizontal(layout.HorizontalGrid);toolbar.SetCompact(layout.HorizontalGrid);
-        SidebarHost.Content=sidebar;ToolbarHost.Content=toolbar;FilterHost.Content=filters;ResultsHost.Content=results;DetailsHost.Content=details;
+        ToolbarHost.Content=toolbar;FilterHost.Content=filters;ResultsHost.Content=results;DetailsHost.Content=details;
         NoticeHost.Content=Ui.Column(indexRecovery,notifications);
         results.Configure(commands);results.SelectionChanged+=items=>{if(DetailsBorder.Visibility==Visibility.Visible)details.Select(items);previewLink.SelectionChanged(active,items);QueueCatalogRefresh();};
         services.VisualMaintenance+=busy=>{if(busy){preview?.Close();details.Stop();}results.Suspend(busy||minimized);if(!busy)Refresh();};
         results.Retry+=Refresh;results.ClearFilters+=()=>{if(active is null)return;active.Query="";active.Filter=new();Refresh();};toolbar.Failure+=Notice;
-        sidebar.Navigate+=OpenLocation;sidebar.AddFavorite+=()=>ChooseFolder(true);sidebar.Settings+=OpenSettings;
+        sidebar.Navigate+=path=>{layout.DismissOverlay();OpenLocation(path);};sidebar.AddFavorite+=()=>ChooseFolder(true);sidebar.Settings+=OpenSettings;
         sidebar.ToggleFilters+=()=>commands.Run(()=>layout.ToggleAsync(true));sidebar.ToggleDetails+=()=>commands.Run(()=>layout.ToggleAsync(false));
         sidebar.Bind(services.Favorites,commands,()=>Root.XamlRoot);
         void SelectView(Models.WorkspaceViewMode mode)=>commands.Run(()=>workspace.UpdateAsync(value=>value with{
@@ -205,6 +205,7 @@ public sealed partial class MainWindow : Window
         if(appliedPreferences is {} languagePrevious&&(languagePrevious with{Language=prefs.Language})==prefs){appliedPreferences=prefs;return;}
         if(appliedPreferences is {} shortcutPrevious&&(shortcutPrevious with{ShortcutBindings=prefs.ShortcutBindings})==prefs){appliedPreferences=prefs;return;}
         if(appliedPreferences is {} indexPrevious&&(indexPrevious with{IndexSetupCompleted=prefs.IndexSetupCompleted,DismissIndexSetupPrompt=prefs.DismissIndexSetupPrompt})==prefs){appliedPreferences=prefs;return;}
+        if(appliedPreferences is {} panelPrevious&&(panelPrevious with{SidebarWidth=prefs.SidebarWidth})==prefs){appliedPreferences=prefs;layout.Refresh();return;}
         var pinOnly=appliedPreferences is { } previous&&(previous with{AlwaysOnTop=prefs.AlwaysOnTop,PreviewAlwaysOnTop=prefs.PreviewAlwaysOnTop})==prefs;
         var workspaceOnly=appliedPreferences is {} old&&(old with{ComputerWorkspace=prefs.ComputerWorkspace,FavoriteWorkspace=prefs.FavoriteWorkspace})==prefs;
         var edgeOnly=appliedPreferences is {} edgeOld&&(edgeOld with{EdgeCollapseEnabled=prefs.EdgeCollapseEnabled})==prefs;

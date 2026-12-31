@@ -13,45 +13,46 @@ internal sealed class WorkspaceLayoutController : IDisposable
     private readonly Window window;
     private readonly FrameworkElement surface;
     private readonly Grid root;
-    private readonly ColumnDefinition sidebarColumn, detailsColumn;
-    private readonly ContentControl sidebarHost, filterHost;
+    private readonly ColumnDefinition detailsColumn;
+    private readonly SplitView split;
+    private readonly ContentControl filterHost;
     private readonly FrameworkElement mainHost, detailsHost;
     private readonly SidebarView sidebar;
-    private readonly PaneResizer sidebarSizer;
+    private readonly long openSubscription;
     private readonly PreferenceStore preferences;
     private readonly Action<UiMessage> notice;
     private readonly WorkspaceLayoutPolicy policy = new();
     private WorkspaceLayoutSnapshot? snapshot;
-    private double sidebarWidth, detailsWidth;
+    private double detailsWidth;
     private bool disposed;
     private Task? pendingRestore;
     public event Action<bool>? DetailsVisibilityChanged;
     public event Action<bool>? HorizontalGridChanged;
     public bool HorizontalGrid => snapshot?.HorizontalGrid == true;
 
-    public WorkspaceLayoutController(Window window, FrameworkElement surface, Grid root, ColumnDefinition sidebarColumn,
-        ColumnDefinition detailsColumn, ContentControl sidebarHost, ContentControl filterHost, FrameworkElement mainHost, FrameworkElement detailsHost,
-        SidebarView sidebar, PaneResizer sidebarSizer, PaneResizer detailsSizer, PreferenceStore preferences, Action<UiMessage> notice)
+    public WorkspaceLayoutController(Window window, FrameworkElement surface, Grid root, SplitView split,
+        ColumnDefinition detailsColumn, ContentControl filterHost, FrameworkElement mainHost, FrameworkElement detailsHost,
+        SidebarView sidebar, PaneResizer detailsSizer, PreferenceStore preferences, Action<UiMessage> notice)
     {
-        this.window = window; this.surface = surface; this.root = root; this.sidebarColumn = sidebarColumn;
-        this.detailsColumn = detailsColumn; this.sidebarHost = sidebarHost; this.filterHost = filterHost;
-        this.mainHost = mainHost; this.detailsHost = detailsHost; this.sidebar = sidebar; this.sidebarSizer = sidebarSizer;
+        this.window = window; this.surface = surface; this.root = root; this.split = split;
+        this.detailsColumn = detailsColumn; this.filterHost = filterHost;
+        this.mainHost = mainHost; this.detailsHost = detailsHost; this.sidebar = sidebar;
         this.preferences = preferences; this.notice = notice;
-        sidebarSizer.ResizeRequested += delta => Resize(true, delta);
-        detailsSizer.ResizeRequested += delta => Resize(false, -delta);
-        sidebarSizer.ResizeCompleted += () => SaveWidth(true);
-        detailsSizer.ResizeCompleted += () => SaveWidth(false);
-        sidebarSizer.ResetRequested += () => Reset(true);
-        detailsSizer.ResetRequested += () => Reset(false);
-        sidebarSizer.KeyResizeRequested += delta => { Resize(true, delta); SaveWidth(true); };
-        detailsSizer.KeyResizeRequested += delta => { Resize(false, -delta); SaveWidth(false); };
+        split.OpenPaneLength = WorkspaceLayoutPolicy.ExpandedWidth;
+        split.CompactPaneLength = WorkspaceLayoutPolicy.CompactWidth;
+        split.Pane = sidebar;
+        sidebar.TogglePane += ToggleSidebar;
+        openSubscription = split.RegisterPropertyChangedCallback(SplitView.IsPaneOpenProperty, (_, _) => PresentSidebar());
+        detailsSizer.ResizeRequested += delta => ResizeDetails(-delta);
+        detailsSizer.ResizeCompleted += SaveWidth;
+        detailsSizer.ResetRequested += () => { detailsWidth = WorkspaceLayoutPolicy.DefaultDetailsWidth; Refresh(); SaveWidth(); };
+        detailsSizer.KeyResizeRequested += delta => { ResizeDetails(-delta); SaveWidth(); };
         root.SizeChanged += OnSizeChanged;
         ApplyPreferences();
     }
 
     public void ApplyPreferences()
     {
-        sidebarWidth = WorkspaceLayoutPolicy.PreferredSidebar(preferences.Current.SidebarWidth);
         detailsWidth = WorkspaceLayoutPolicy.PreferredDetails(preferences.Current.DetailsWidth);
         Refresh();
     }
@@ -63,10 +64,16 @@ internal sealed class WorkspaceLayoutController : IDisposable
     {
         if (disposed || ViewportWidth <= 0 || ViewportHeight <= 0) return;
         var prefs = preferences.Current;
-        var next = policy.Update(ViewportWidth, ViewportHeight, sidebarWidth, detailsWidth, prefs.ShowFilters, prefs.ShowDetails);
+        var next = policy.Update(ViewportWidth, ViewportHeight, prefs.SidebarWidth, detailsWidth, prefs.ShowFilters, prefs.ShowDetails);
         var previous = snapshot; snapshot = next;
-        sidebarHost.Visibility = sidebarSizer.Visibility = next.SidebarVisible ? Visibility.Visible : Visibility.Collapsed;
-        sidebarColumn.Width = new(next.SidebarVisible ? next.SidebarWidth : 0);
+        if (previous?.SidebarVisible != next.SidebarVisible || previous?.SidebarOverlay != next.SidebarOverlay ||
+            previous?.SidebarCompact != next.SidebarCompact)
+        {
+            split.DisplayMode = !next.SidebarVisible ? SplitViewDisplayMode.Inline :
+                next.SidebarOverlay ? SplitViewDisplayMode.CompactOverlay : SplitViewDisplayMode.CompactInline;
+            split.IsPaneOpen = !next.SidebarCompact;
+            sidebar.Visibility = next.SidebarVisible ? Visibility.Visible : Visibility.Collapsed;
+        }
         filterHost.Visibility = next.FiltersVisible ? Visibility.Visible : Visibility.Collapsed;
         detailsHost.Visibility = next.DetailsVisible ? Visibility.Visible : Visibility.Collapsed;
         detailsColumn.Width = new(next.DetailsVisible ? next.DetailsWidth + Gap : 0);
@@ -76,31 +83,46 @@ internal sealed class WorkspaceLayoutController : IDisposable
         mainHost.Margin = new(leftGap,next.FiltersVisible ? Gap : 0,0,0);
         detailsHost.Margin = new(Gap,next.FiltersVisible ? Gap : 0,0,0);
         root.Padding = new(Gap, 0, Gap, Gap);
-        sidebar.ApplyLayout(next.SidebarCompact, next.BrandVisible, next.FiltersVisible, next.DetailsVisible);
+        PresentSidebar();
         if (previous?.DetailsVisible != next.DetailsVisible) DetailsVisibilityChanged?.Invoke(next.DetailsVisible);
         if (previous?.HorizontalGrid != next.HorizontalGrid) HorizontalGridChanged?.Invoke(next.HorizontalGrid);
     }
 
-    private void Resize(bool left, double delta)
+    private void PresentSidebar()
     {
-        if (disposed || snapshot is not { } current) return;
-        if (left) sidebarWidth = WorkspaceLayoutPolicy.ClampSidebar(current.SidebarWidth + delta, ViewportWidth);
-        else detailsWidth = WorkspaceLayoutPolicy.ClampDetails(current.DetailsWidth + delta, ViewportWidth, current.SidebarWidth);
+        if (disposed || snapshot is not { SidebarVisible: true } state) return;
+        // The native compact pane clips a full-width canvas. Center the controls in the visible rail.
+        sidebar.Width = split.IsPaneOpen ? split.OpenPaneLength : split.CompactPaneLength;
+        sidebar.ApplyLayout(!split.IsPaneOpen, state.SidebarOverlay, state.FiltersVisible, state.DetailsVisible);
+    }
+
+    public void DismissOverlay()
+    {
+        if (snapshot?.SidebarOverlay == true) split.IsPaneOpen = false;
+    }
+
+    private async void ToggleSidebar()
+    {
+        if (disposed || snapshot is not { SidebarVisible: true } state) return;
+        if (state.SidebarOverlay) { split.IsPaneOpen = !split.IsPaneOpen; return; }
+        var width = state.SidebarCompact ? WorkspaceLayoutPolicy.ExpandedWidth : WorkspaceLayoutPolicy.CompactWidth;
+        try { await preferences.UpdateAsync(value => value with { SidebarWidth = width }); }
+        catch (Exception error) { if (!disposed) notice(FailureText.From(error)); }
         Refresh();
     }
 
-    private void Reset(bool left)
+    private void ResizeDetails(double delta)
     {
-        if (left) sidebarWidth = WorkspaceLayoutPolicy.DefaultSidebarWidth;
-        else detailsWidth = WorkspaceLayoutPolicy.DefaultDetailsWidth;
-        Refresh(); SaveWidth(left);
+        if (disposed || snapshot is not { } current) return;
+        detailsWidth = WorkspaceLayoutPolicy.ClampDetails(current.DetailsWidth + delta, ViewportWidth, current.SidebarWidth);
+        Refresh();
     }
 
-    private async void SaveWidth(bool left)
+    private async void SaveWidth()
     {
         if (disposed) return;
-        try { await preferences.SaveAsync(left ? preferences.Current with { SidebarWidth = sidebarWidth }
-            : preferences.Current with { DetailsWidth = detailsWidth }); }
+        var width = detailsWidth;
+        try { await preferences.UpdateAsync(value => value with { DetailsWidth = width }); }
         catch (Exception error) { notice(FailureText.From(error)); }
     }
 
@@ -140,5 +162,10 @@ internal sealed class WorkspaceLayoutController : IDisposable
         return completion.Task;
     }
 
-    public void Dispose() { disposed = true; root.SizeChanged -= OnSizeChanged; }
+    public void Dispose()
+    {
+        disposed = true; root.SizeChanged -= OnSizeChanged;
+        sidebar.TogglePane -= ToggleSidebar;
+        split.UnregisterPropertyChangedCallback(SplitView.IsPaneOpenProperty, openSubscription);
+    }
 }

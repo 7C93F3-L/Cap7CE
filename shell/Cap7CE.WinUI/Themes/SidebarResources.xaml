@@ -53,6 +53,10 @@
       <ContentPresenter x:Name="Presenter" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
     </Grid>
   </ControlTemplate>
+  <Style x:Key="CapSidebarOverlay" TargetType="Grid">
+    <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
+    <Setter Property="CornerRadius" Value="8"/>
+  </Style>
   <Style x:Key="CapSidebarButton" TargetType="Button">
     <Setter Property="Template" Value="{StaticResource CapSidebarButtonTemplate}"/>
     <Setter Property="Foreground" Value="{ThemeResource CapSidebarTextBrush}"/>

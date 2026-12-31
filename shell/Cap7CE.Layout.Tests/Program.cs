@@ -82,12 +82,13 @@ Require(!Size(930,800).DetailsVisible && Size(930,800).FiltersVisible, "height r
 Require(Size(960,800).DetailsVisible, "width recovery after height recovery");
 
 policy = new();
-Require(Size(400,800,188).SidebarWidth == 140, "narrow width reduces rendered sidebar only");
-Require(Size(300,800,188).SidebarWidth == 40 && Size(300,800,188).SidebarCompact, "minimum sidebar becomes icon rail");
-Require(Size(1100,800,188).SidebarWidth == 188, "wide view restores chosen sidebar width");
-Require(Size(1100,800,89).SidebarCompact && !Size(1100,800,90).SidebarCompact, "icon threshold is 90");
-Require(!Size(1100,800,95).BrandVisible && Size(1100,800,96).BrandVisible, "brand threshold is 95");
-Require(!Size(1100,359).SidebarVisible && Size(1100,360).SidebarVisible, "short window releases sidebar column");
+Require(Size(1100,800,188) is {SidebarWidth:156,SidebarCompact:false,SidebarOverlay:false}, "legacy widths normalize to the expanded pane");
+Require(Size(779,800,188) is {SidebarWidth:48,SidebarCompact:true,SidebarOverlay:true}, "narrow windows reserve only a rail even when opening over content");
+Require(Size(300,800).SidebarWidth == 48 && Size(780,800).SidebarWidth == 156, "widening restores the inline pane at the settings threshold");
+Require(Size(1100,800,89).SidebarCompact && !Size(1100,800,90).SidebarCompact, "preserve old icon-only preferences");
+Require(Size(600,800,48).SidebarOverlay && Size(1100,800,48) is {SidebarWidth:48,SidebarOverlay:false}, "manual collapse survives narrowing and widening");
+Require(Size(1100,359) is {SidebarVisible:false,SidebarWidth:0,SidebarOverlay:false} && Size(1100,360).SidebarVisible, "short window releases sidebar column");
+Require(Size(600,359,48).SidebarWidth==0 && Size(600,360,48).SidebarOverlay, "leaving horizontal mode restores the narrow rail");
 foreach(var recursive in new[]{false,true}) {
     Require(BrowseScopeRules.DirectoryScope("",recursive,true)=="directory-descendants", "filters search descendants regardless of browsing preference");
     Require(BrowseScopeRules.DirectoryScope("image",recursive,false)=="directory-descendants", "keywords search descendants regardless of browsing preference");
@@ -103,11 +104,11 @@ Require(BrowseScopeRules.UsesCatalogResults(false,"","report",false,false), "hom
 Require(BrowseScopeRules.UsesCatalogResults(false,"","",true,false), "home filters still follow Catalog notifications");
 Require(BrowseScopeRules.UsesCatalogResults(false,"","",false,true), "random results still follow Catalog notifications");
 Require(BrowseScopeRules.UsesCatalogResults(false,"C:\\work","report",false,false), "indexed directory search still follows Catalog notifications");
-Require(Size(960,800,320,420).DetailsWidth == 308, "details leaves 300 DIP for main content plus spacing");
+Require(Size(850,800,320,420).DetailsWidth == 362, "details leaves 300 DIP for main content plus spacing");
+Require(Size(850,800,48,420).DetailsWidth == 420, "collapsed pane makes the full preferred details width available");
 Require(Size(1600,800,320,420).DetailsWidth == 420, "details restores preferred width after growing");
-Require(WorkspaceLayoutPolicy.ClampSidebar(900,1600) == 320 && WorkspaceLayoutPolicy.ClampSidebar(-100,1600) == 40, "sidebar drag bounds");
 Require(WorkspaceLayoutPolicy.ClampDetails(900,1600,156) == 420 && WorkspaceLayoutPolicy.ClampDetails(1,1600,156) == 220, "details drag bounds");
-Require(WorkspaceLayoutPolicy.PreferredSidebar(double.NaN) == 156 && WorkspaceLayoutPolicy.PreferredDetails(double.PositiveInfinity) == 280, "invalid widths recover defaults");
+Require(Size(1100,800,double.NaN).SidebarWidth == 156 && WorkspaceLayoutPolicy.PreferredDetails(double.PositiveInfinity) == 280, "invalid widths recover defaults");
 
 policy = new();
 Size(720,377); policy.ForceOpen(false);
@@ -116,7 +117,7 @@ policy.ForceOpen(true); Require(Size(720,377).FiltersVisible, "explicit filter o
 Require(!Size(720,360).DetailsVisible && !Size(720,360).FiltersVisible, "shrinking clears both overrides");
 policy.ForceOpen(true); Size(720,360); Require(Size(700,360).FiltersVisible, "width-only shrink preserves filter override");
 policy.ClearForce(true); Require(!Size(700,360).FiltersVisible, "manual close clears override");
-Require(WorkspaceLayoutPolicy.DefaultSidebarWidth == 156 && WorkspaceLayoutPolicy.DefaultDetailsWidth == 280, "double-click reset targets");
+Require(WorkspaceLayoutPolicy.DefaultDetailsWidth == 280, "details double-click reset target");
 policy = new();
 var shortWindow = Size(1600,359);
 Require(shortWindow.HorizontalGrid && !shortWindow.SidebarVisible && !shortWindow.FiltersVisible && !shortWindow.DetailsVisible,

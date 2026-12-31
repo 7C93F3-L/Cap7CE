@@ -1038,9 +1038,13 @@
     "zh-CN": "在资源管理器中打开",
     "en-US": "Open in File Explorer"
   },
-  "main.sidebarWidth": {
-    "zh-CN": "目录栏宽度",
-    "en-US": "Folder pane width"
+  "main.expandSidebar": {
+    "zh-CN": "展开侧栏",
+    "en-US": "Expand sidebar"
+  },
+  "main.collapseSidebar": {
+    "zh-CN": "收起侧栏",
+    "en-US": "Collapse sidebar"
   },
   "main.detailsWidth": {
     "zh-CN": "详细信息栏宽度",
