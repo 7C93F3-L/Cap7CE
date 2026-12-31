@@ -2,23 +2,29 @@
   <ContentControl x:Name="Surface" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
     <Grid x:Name="Root" Background="Transparent" Padding="5,0,5,5">
       <SplitView x:Name="FolderSplit" DisplayMode="CompactInline" IsPaneOpen="True" PaneBackground="Transparent">
-        <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="DetailsColumn" Width="280"/></Grid.ColumnDefinitions>
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-          <ContentControl x:Name="FilterHost" Grid.ColumnSpan="2" HorizontalContentAlignment="Stretch"/>
-          <Border x:Name="MainBorder" Grid.Row="1" CornerRadius="12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{ThemeResource CapWorkspaceSurfaceBrush}">
-            <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-              <ContentControl x:Name="ToolbarHost" HorizontalContentAlignment="Stretch"/>
-              <ContentControl Grid.Row="1" x:Name="ResultsHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-              <ContentControl Grid.Row="1" x:Name="NoticeHost" Margin="8" VerticalAlignment="Bottom" HorizontalContentAlignment="Stretch"/>
-            </Grid>
-          </Border>
-          <Border x:Name="DetailsBorder" Grid.Row="1" Grid.Column="1" Style="{StaticResource CapWorkspacePanel}" Padding="0">
-            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="4"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-              <controls:PaneResizer x:Name="DetailsSizer"/>
-              <ContentControl Grid.Column="1" x:Name="DetailsHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-            </Grid>
-          </Border>
+        <Grid x:Name="PanelViewport">
+          <Grid x:Name="PanelStack">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <ContentControl x:Name="FilterHost" Margin="0,0,0,5" HorizontalContentAlignment="Stretch"/>
+            <SplitView x:Name="DetailsSplit" Grid.Row="1" DisplayMode="Inline" PanePlacement="Right"
+                       IsPaneOpen="True" OpenPaneLength="285" PaneBackground="Transparent">
+              <SplitView.Pane>
+                <Border x:Name="DetailsBorder" Margin="5,0,0,0" Style="{StaticResource CapWorkspacePanel}" Padding="0">
+                  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="4"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <controls:PaneResizer x:Name="DetailsSizer"/>
+                    <ContentControl Grid.Column="1" x:Name="DetailsHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                  </Grid>
+                </Border>
+              </SplitView.Pane>
+              <Border x:Name="MainBorder" CornerRadius="12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{ThemeResource CapWorkspaceSurfaceBrush}">
+                <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                  <ContentControl x:Name="ToolbarHost" HorizontalContentAlignment="Stretch"/>
+                  <ContentControl Grid.Row="1" x:Name="ResultsHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                  <ContentControl Grid.Row="1" x:Name="NoticeHost" Margin="8" VerticalAlignment="Bottom" HorizontalContentAlignment="Stretch"/>
+                </Grid>
+              </Border>
+            </SplitView>
+          </Grid>
         </Grid>
       </SplitView>
     </Grid>

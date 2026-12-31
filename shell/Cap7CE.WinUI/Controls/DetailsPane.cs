@@ -155,5 +155,7 @@ internal sealed class DetailsPane : UserControl
         }
         previewClip.Size=new Vector2((float)image.ActualWidth,(float)image.ActualHeight);
     }
-    public void Stop(){stopped=true;debounce.Stop();reading.Cancel();keywords.Stop();image.Source=null;}
+    public void StopReading(){stopped=true;debounce.Stop();reading.Cancel();keywords.Stop();}
+    public void ReleasePreview(){if(stopped)image.Source=null;}
+    public void Stop(){StopReading();ReleasePreview();}
 }

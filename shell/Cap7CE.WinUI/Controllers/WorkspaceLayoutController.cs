@@ -13,10 +13,8 @@ internal sealed class WorkspaceLayoutController : IDisposable
     private readonly Window window;
     private readonly FrameworkElement surface;
     private readonly Grid root;
-    private readonly ColumnDefinition detailsColumn;
-    private readonly SplitView split;
-    private readonly ContentControl filterHost;
-    private readonly FrameworkElement mainHost, detailsHost;
+    private readonly SplitView split, detailsSplit;
+    private readonly FilterPanelTransition filters;
     private readonly SidebarView sidebar;
     private readonly long openSubscription;
     private readonly PreferenceStore preferences;
@@ -28,15 +26,15 @@ internal sealed class WorkspaceLayoutController : IDisposable
     private Task? pendingRestore;
     public event Action<bool>? DetailsVisibilityChanged;
     public event Action<bool>? HorizontalGridChanged;
+    public bool DetailsVisible => snapshot?.DetailsVisible == true;
     public bool HorizontalGrid => snapshot?.HorizontalGrid == true;
 
     public WorkspaceLayoutController(Window window, FrameworkElement surface, Grid root, SplitView split,
-        ColumnDefinition detailsColumn, ContentControl filterHost, FrameworkElement mainHost, FrameworkElement detailsHost,
+        SplitView detailsSplit, FilterPanelTransition filters,
         SidebarView sidebar, PaneResizer detailsSizer, PreferenceStore preferences, Action<UiMessage> notice)
     {
         this.window = window; this.surface = surface; this.root = root; this.split = split;
-        this.detailsColumn = detailsColumn; this.filterHost = filterHost;
-        this.mainHost = mainHost; this.detailsHost = detailsHost; this.sidebar = sidebar;
+        this.detailsSplit = detailsSplit; this.filters = filters; this.sidebar = sidebar;
         this.preferences = preferences; this.notice = notice;
         split.OpenPaneLength = WorkspaceLayoutPolicy.ExpandedWidth;
         split.CompactPaneLength = WorkspaceLayoutPolicy.CompactWidth;
@@ -74,17 +72,13 @@ internal sealed class WorkspaceLayoutController : IDisposable
             split.IsPaneOpen = !next.SidebarCompact;
             sidebar.Visibility = next.SidebarVisible ? Visibility.Visible : Visibility.Collapsed;
         }
-        filterHost.Visibility = next.FiltersVisible ? Visibility.Visible : Visibility.Collapsed;
-        detailsHost.Visibility = next.DetailsVisible ? Visibility.Visible : Visibility.Collapsed;
-        detailsColumn.Width = new(next.DetailsVisible ? next.DetailsWidth + Gap : 0);
-        root.ColumnSpacing = root.RowSpacing = 0;
-        var leftGap = next.SidebarVisible ? Gap : 0;
-        filterHost.Margin = new(leftGap,0,0,0);
-        mainHost.Margin = new(leftGap,next.FiltersVisible ? Gap : 0,0,0);
-        detailsHost.Margin = new(Gap,next.FiltersVisible ? Gap : 0,0,0);
-        root.Padding = new(Gap, 0, Gap, Gap);
-        PresentSidebar();
+        detailsSplit.OpenPaneLength = next.DetailsWidth + Gap;
         if (previous?.DetailsVisible != next.DetailsVisible) DetailsVisibilityChanged?.Invoke(next.DetailsVisible);
+        detailsSplit.IsPaneOpen = next.DetailsVisible;
+        filters.SetInset(next.SidebarVisible ? Gap : 0);
+        if (previous?.FiltersVisible != next.FiltersVisible)
+            filters.Show(next.FiltersVisible, previous is not null && !next.HorizontalGrid && !previous.HorizontalGrid);
+        PresentSidebar();
         if (previous?.HorizontalGrid != next.HorizontalGrid) HorizontalGridChanged?.Invoke(next.HorizontalGrid);
     }
 
@@ -137,8 +131,7 @@ internal sealed class WorkspaceLayoutController : IDisposable
             if (disposed) return;
             policy.ForceOpen(filters);
         }
-        var prefs = preferences.Current;
-        await preferences.SaveAsync(filters ? prefs with { ShowFilters = !visible } : prefs with { ShowDetails = !visible });
+        await preferences.UpdateAsync(value => filters ? value with { ShowFilters = !visible } : value with { ShowDetails = !visible });
         Refresh();
     }
 
@@ -164,7 +157,7 @@ internal sealed class WorkspaceLayoutController : IDisposable
 
     public void Dispose()
     {
-        disposed = true; root.SizeChanged -= OnSizeChanged;
+        disposed = true; root.SizeChanged -= OnSizeChanged; filters.Dispose();
         sidebar.TogglePane -= ToggleSidebar;
         split.UnregisterPropertyChangedCallback(SplitView.IsPaneOpenProperty, openSubscription);
     }

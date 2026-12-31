@@ -149,6 +149,14 @@ const workspaceLayout = read('shell/Cap7CE.WinUI/Controllers/WorkspaceLayoutCont
 assert(workspaceXaml.includes('<SplitView ') && !workspaceXaml.includes('SidebarSizer') && workspaceXaml.includes('x:Name="DetailsSizer"')
   && workspaceLayout.includes('SplitViewDisplayMode.CompactOverlay') && workspaceLayout.includes('SplitViewDisplayMode.CompactInline'),
   'the sidebar uses native inline and overlay modes, with drag resizing reserved for details');
+const filterMotion = read('shell/Cap7CE.WinUI/Controls/Workspace/FilterPanelTransition.cs');
+assert(workspaceXaml.includes('x:Name="DetailsSplit"') && workspaceXaml.includes('PanePlacement="Right"')
+  && workspaceLayout.includes('detailsSplit.IsPaneOpen = next.DetailsVisible') && !catalogRefresh.includes('DetailsBorder.Visibility'),
+  'native details transitions must keep reads gated by logical visibility');
+assert(filterMotion.trimEnd().split(/\r?\n/).length <= 100 && filterMotion.includes('Storyboard.SetTargetProperty(move, "Y")')
+  && filterMotion.includes('settings.AnimationsEnabled') && filterMotion.includes('viewport.SizeChanged -= Resize')
+  && !/EnableDependentAnimation|CompositionTarget\.Rendering|DispatcherTimer|BrowseSession|PreferenceStore|CoreConnection/.test(filterMotion),
+  'filter motion must be a cancellable presentation-only translation without per-frame layout work');
 const edgeController=read('shell/Cap7CE.WinUI/Controllers/EdgeCollapseController.cs');
 const edgeGeometry=read('shell/Cap7CE.WinUI/Models/EdgeCollapseGeometry.cs');
 const edgeMotion=read('shell/Cap7CE.WinUI/Services/EdgeCollapse/EdgeWindowMotion.cs');

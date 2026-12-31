@@ -68,13 +68,14 @@ public sealed partial class MainWindow : Window
         metadataFilters=new(services,()=>active,()=>Root.XamlRoot,Notice);filters.MetadataUnavailable+=metadataFilters.Request;
         previewLink=new(item=>item.FullPath,item=>!item.Entry.IsDirectory,results.SelectSingle,item=>preview?.FollowSelection(item),()=>preview?.Close());
         active.NavigationStarting+=preserve=>previewLink.NavigationStarting(active,preserve);active.Changed+=Bind;
-        layout=new(this,Surface,Root,FolderSplit,DetailsColumn,FilterHost,MainBorder,DetailsBorder,sidebar,DetailsSizer,services.Preferences,Notice);
-        layout.DetailsVisibilityChanged+=visible=>{if(!visible)details.Stop();else if(!minimized)details.Select(results.Selection);};
+        layout=new(this,Surface,Root,FolderSplit,DetailsSplit,new(PanelViewport,PanelStack,FilterHost),sidebar,DetailsSizer,services.Preferences,Notice);
+        layout.DetailsVisibilityChanged+=visible=>{if(!visible)details.StopReading();else if(!minimized)details.Select(results.Selection);};
+        DetailsSplit.PaneClosed+=(_,_)=>{if(!layout.DetailsVisible)details.ReleasePreview();};
         layout.HorizontalGridChanged+=value=>{results.SetHorizontal(value);toolbar.SetCompact(value);};
         results.SetHorizontal(layout.HorizontalGrid);toolbar.SetCompact(layout.HorizontalGrid);
         ToolbarHost.Content=toolbar;FilterHost.Content=filters;ResultsHost.Content=results;DetailsHost.Content=details;
         NoticeHost.Content=Ui.Column(indexRecovery,notifications);
-        results.Configure(commands);results.SelectionChanged+=items=>{if(DetailsBorder.Visibility==Visibility.Visible)details.Select(items);previewLink.SelectionChanged(active,items);QueueCatalogRefresh();};
+        results.Configure(commands);results.SelectionChanged+=items=>{if(!minimized&&layout.DetailsVisible)details.Select(items);previewLink.SelectionChanged(active,items);QueueCatalogRefresh();};
         services.VisualMaintenance+=busy=>{if(busy){preview?.Close();details.Stop();}results.Suspend(busy||minimized);if(!busy)Refresh();};
         results.Retry+=Refresh;results.ClearFilters+=()=>{if(active is null)return;active.Query="";active.Filter=new();Refresh();};toolbar.Failure+=Notice;
         sidebar.Navigate+=path=>{layout.DismissOverlay();OpenLocation(path);};sidebar.AddFavorite+=()=>ChooseFolder(true);sidebar.Settings+=OpenSettings;
@@ -108,7 +109,7 @@ public sealed partial class MainWindow : Window
         services.IndexStatusChanged+=_=>DispatcherQueue.TryEnqueue(()=>{if(!closed)details.RefreshKeywordAvailability();});
         commands.BeforeMutation+=()=>{preview?.Close();details.Stop();results.Suspend(true,preserveImage:true);};
         commands.DeleteStatusChanged+=notifications.SetFileTask;commands.ItemsDeleted+=active.RemoveDeleted;commands.ItemsRenamed+=()=>{results.ClearSelection();Refresh();};
-        commands.AfterMutation+=()=>{results.Suspend(minimized);if(!minimized&&DetailsBorder.Visibility==Visibility.Visible)details.Select(results.Selection);};
+        commands.AfterMutation+=()=>{results.Suspend(minimized);if(!minimized&&layout.DetailsVisible)details.Select(results.Selection);};
         WorkspacePointerInput.PreserveSelection(DetailsBorder);WorkspacePointerInput.PreserveSelection(NoticeHost);
         pointerInput=new(Surface,results.ClearSelection,forward=>{if(active is {} session)commands.Run(()=>forward?session.ForwardAsync():session.BackAsync());});
         Surface.KeyDown+=KeyDown;
@@ -122,7 +123,7 @@ public sealed partial class MainWindow : Window
         services.Preferences.Changed+=ApplyPreferences;
         AppWindow.Changed+=(_,_)=>{
             var next=AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter p&&p.State==Microsoft.UI.Windowing.OverlappedPresenterState.Minimized;
-            if(minimized==next)return;minimized=next;results.Suspend(next);if(next)details.Stop();else {details.Select(results.Selection);QueueCatalogRefresh();}
+            if(minimized==next)return;minimized=next;results.Suspend(next);if(next)details.Stop();else {if(layout.DetailsVisible)details.Select(results.Selection);QueueCatalogRefresh();}
         };
         catalogHealth=new(this,services);
         desktopActions=new(this,services,active,toolbar,()=>{OpenSettings();settings?.ShowQuickActions();},tray.Exit,Notice);
@@ -205,7 +206,7 @@ public sealed partial class MainWindow : Window
         if(appliedPreferences is {} languagePrevious&&(languagePrevious with{Language=prefs.Language})==prefs){appliedPreferences=prefs;return;}
         if(appliedPreferences is {} shortcutPrevious&&(shortcutPrevious with{ShortcutBindings=prefs.ShortcutBindings})==prefs){appliedPreferences=prefs;return;}
         if(appliedPreferences is {} indexPrevious&&(indexPrevious with{IndexSetupCompleted=prefs.IndexSetupCompleted,DismissIndexSetupPrompt=prefs.DismissIndexSetupPrompt})==prefs){appliedPreferences=prefs;return;}
-        if(appliedPreferences is {} panelPrevious&&(panelPrevious with{SidebarWidth=prefs.SidebarWidth})==prefs){appliedPreferences=prefs;layout.Refresh();return;}
+        if(appliedPreferences is {} panelPrevious&&(panelPrevious with{SidebarWidth=prefs.SidebarWidth,ShowFilters=prefs.ShowFilters,ShowDetails=prefs.ShowDetails})==prefs){appliedPreferences=prefs;layout.Refresh();return;}
         var pinOnly=appliedPreferences is { } previous&&(previous with{AlwaysOnTop=prefs.AlwaysOnTop,PreviewAlwaysOnTop=prefs.PreviewAlwaysOnTop})==prefs;
         var workspaceOnly=appliedPreferences is {} old&&(old with{ComputerWorkspace=prefs.ComputerWorkspace,FavoriteWorkspace=prefs.FavoriteWorkspace})==prefs;
         var edgeOnly=appliedPreferences is {} edgeOld&&(edgeOld with{EdgeCollapseEnabled=prefs.EdgeCollapseEnabled})==prefs;
