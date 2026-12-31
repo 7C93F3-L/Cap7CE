@@ -58,7 +58,7 @@ The Core capability uses Microsoft.Data.Sqlite 10.0.12 and SQLitePCLRaw 2.1.12. 
 
 The native video metadata helper is published as a standalone NativeAOT executable. Its Windows SDK, C#/WinRT and .NET runtime license texts and notices are bundled under `native/artifacts/metadata-media/v1/licenses`. Its managed compiler dependencies are recorded in `native/Cap7CE.Media.Metadata/packages.lock.json`; Windows SDK targeting pack version is fixed in the project file.
 
-Cap7CE uses `fflate`, `@xmldom/xmldom`, `parse5`, and `entities` only inside the bounded EPUB preview worker to read the package structure and extract inert text. It does not execute book scripts, styles, or network resources.
+Cap7CE uses `fflate` and `@xmldom/xmldom` to read EPUB package data. EPUB and MOBI previews use `parse5` and `entities` to extract inert text without executing book scripts, styles, or network resources.
 
 Cap7CE uses `@lingo-reader/mobi-parser` and its runtime dependencies only inside the bounded MOBI preview worker, after Cap7CE validates the PalmDB/MOBI6 structure and supported format boundary. It extracts inert text and a bounded cover image; it does not execute book scripts or network resources.
 
