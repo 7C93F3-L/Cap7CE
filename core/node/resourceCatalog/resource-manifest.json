@@ -8,7 +8,7 @@
     "formats.json": "33a56d4981326f696b1039b87d3688a930252eb697f12127ef22c9e484ae7d62",
     "settings-reference.json": "9dfed4a708c25386ac0b1e97dd6b1d7d40099d04c290aec4d026a1b5f2dbf0b4",
     "settings-signature.json": "39fb4d8425ff1af29a8a5c6c63f77015b4ef8df869ba6d5e1bfeffc4461dc4a8",
-    "sidebar-icons.json": "968a9b4819df447f6cb3cb0d95079d89b21af210ca9dafd3f1ec9111e43f43da"
+    "sidebar-icons.json": "76b440a469007dcae72bd6b4c09b6c23f02b72a823b435df27c512b560aa5b70"
   },
   "icons": {
     "format-3dm.svg": "8f86629c260271338c92bc51a9c7ae8a34d4435785f67e6a18224a346ddbac52",
@@ -140,7 +140,7 @@
     "icon-stable-settings.svg": "fe4989bf4e789e5c2d724ed0f3e15e15e5e455a53d5747b49359c3e51f040621",
     "icon-stable-skim-active.svg": "352dd8c093dae759d6b94623de9263d1028b83c2946f80a43d28e9c678676080",
     "icon-stable-skim.svg": "0a9327a6e2487f6aada1ef69c5c05ebfc3553e71f47d3a33160543c0a1882bc6",
-    "logo-cap7ce.svg": "56d7d959f5972dff6cc3a497eda53ebe2ada85745a8a61e9f1a76d239aac353e",
+    "logo-cap7ce.svg": "be490cce2cdc6f9bffd52d860bdf0680b4b19467f5ee43e0f330ab3aa74dc064",
     "skim-disk.svg": "97462d32c1e6f1ff17b8416dd56d09f5f4cfe5aafb71371e9548d557f17e72c1",
     "skim-file.svg": "ebe860a2b234d44dbf6cec451f48219f9303c7382c28adddf3f126c4926b7dc6",
     "skim-folder.svg": "48e9f447e55e0ae62a96e037b962a98b3527317908c586ed856585ec90f90bb9",
