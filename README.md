@@ -1,6 +1,6 @@
 # Cap7CE
 
-## Cap7CE 2.0.9
+## Cap7CE 2.1.0
 
 面向 Windows 的本地图片与素材管理、文件搜索和预览工具。适合浏览图片、设计素材及视频，支持原比例网格、文件属性筛选和关键词管理，可选使用本地 AI 生成图片关键词。
 
@@ -8,7 +8,7 @@
 - **查找文件**：按文件名、路径和关键词搜索，按尺寸、比例、文件大小等属性筛选。
 - **可选本地 AI**：通过本机视觉模型生成图片关键词，素材无需上传到远程识别服务。
 
-**[下载 Windows x64 安装器](https://github.com/7C93F3-L/Cap7CE/releases/latest)** · 当前正式版本 2.0.9 · Windows 10 / 11
+**[下载已发布的 Windows x64 安装器](https://github.com/7C93F3-L/Cap7CE/releases/latest)** · Windows 10 / 11
 
 安装后即可浏览目录；搜索与关键词编辑需要先建立本地索引，属性筛选需要提取相应元数据。AI 功能需另行配置模型与运行时。辅助宿主按需启动，并在任务和资源释放后按条件空闲退出。详见下方使用说明及[开发、交付与能力边界](shell/README.md)。
 
@@ -43,8 +43,8 @@ Cap7CE 是一款面向 Windows 的本地文件搜索、浏览与预览工具。�
 
 ### 当前状态
 
-- 当前正式版本：`2.0.9`
-- 发布阶段：正式发布
+- 当前源码版本为 `2.1.0`
+- 2.1.0 正在进行本地安装验证，尚未发布
 - 支持平台：Windows 10 / 11 x64
 - 当前主要测试环境：Windows 11、NVIDIA CUDA 版 `llama.cpp`
 - 源码许可证：PolyForm Noncommercial 1.0.0（仅限非商业用途）
@@ -53,9 +53,9 @@ Cap7CE 是一款面向 Windows 的本地文件搜索、浏览与预览工具。�
 
 ### 下载与安装
 
-外部应用可以通过安装目录中的 `app\cli\Cap7CE.CLI.exe` 查询已有索引。使用 Agent 时需手动配置本地 MCP。详见 [命令行和 MCP 搜索](docs/CLI_MCP.md)。
+外部应用可以通过安装目录中的 `app\cli\Cap7CE.CLI.exe` 查询已有索引。2.1.0 支持用 `--under` 限定目录、在目录内省略关键词列出条目，以及用 `--batch` 一次读取最多 10,000 项。安装根目录随附 `CLI_MCP.md`。使用 MCP 时需在客户端手动配置。详见 [命令行和 MCP 搜索](docs/CLI_MCP.md)。
 
-请从 [GitHub Releases](https://github.com/7C93F3-L/Cap7CE/releases/tag/v2.0.9) 下载 `Cap7CE-Setup-2.0.9-x64.exe`。安装器支持选择最终安装目录、创建开始菜单和桌面快捷方式。安装时默认配置搜索服务；首次运行可按引导选择建库范围。软件内可自动检查新版并发送系统通知；下载及安装仍由用户主动确认。
+已发布的安装器可从 [GitHub Releases](https://github.com/7C93F3-L/Cap7CE/releases/latest) 下载。安装器支持选择最终安装目录、创建开始菜单和桌面快捷方式。安装时默认配置搜索服务；首次运行可按引导选择建库范围。软件内可自动检查新版并发送系统通知；下载及安装仍由用户主动确认。
 
 原生界面配置及日志位于 `%LOCALAPPDATA%\Cap7CE-PhaseF`；Core索引、用户配置、属性及缓存位于 `%LOCALAPPDATA%\Cap7CE`。安装根目录保留启动快捷方式、卸载程序、`models` 与 `llama.cpp`，程序及依赖集中在 `app` 子目录。卸载时只有明确勾选对应清理选项才会删除用户数据、模型或AI运行时。
 
@@ -236,8 +236,8 @@ Source files, indexes, caches, models, and runtime settings remain on the local 
 
 ### Project status
 
-- Current release: `2.0.9`
-- Release stage: Stable
+- Source version `2.1.0`
+- 2.1.0 is undergoing local installation testing and has not been released.
 - Supported platform: Windows 10 / 11 x64
 - Primary test environment: Windows 11 with a CUDA build of `llama.cpp`
 - Source-available license: PolyForm Noncommercial 1.0.0 (noncommercial use only)
@@ -246,9 +246,9 @@ The installer is currently unsigned, so Windows may show an Unknown Publisher or
 
 ### Download and installation
 
-External apps can query the existing index using `app\cli\Cap7CE.CLI.exe` in the installation directory. Local MCP access requires explicit client configuration. See [CLI and MCP search](docs/CLI_MCP.md).
+External apps can query the existing index using `app\cli\Cap7CE.CLI.exe` in the installation directory. In 2.1.0, use `--under` to search a directory recursively, omit the query to list its indexed entries, or use `--batch` for up to 10,000 matches in one request. The installation root includes `CLI_MCP.md`. Local MCP access requires explicit client configuration. See [CLI and MCP search](docs/CLI_MCP.md).
 
-Download `Cap7CE-Setup-2.0.9-x64.exe` from [GitHub Releases](https://github.com/7C93F3-L/Cap7CE/releases/tag/v2.0.9). The installer lets you choose the installation directory, creates shortcuts, and configures the search service. Missing .NET prerequisites are installed through the Microsoft runtime installer. The first-run prompt can start indexing or open settings to choose drives. In-app updates can check automatically and notify you when a new version is available. Downloading and launching the installer require explicit user actions.
+Download the latest published installer from [GitHub Releases](https://github.com/7C93F3-L/Cap7CE/releases/latest). The installer lets you choose the installation directory, creates shortcuts, and configures the search service. Missing .NET prerequisites are installed through the Microsoft runtime installer. The first-run prompt can start indexing or open settings to choose drives. In-app updates can check automatically and notify you when a new version is available. Downloading and launching the installer require explicit user actions.
 
 Shell preferences and logs are stored under `%LOCALAPPDATA%\Cap7CE-PhaseF`; Core indexes, user configuration, metadata and caches are stored under `%LOCALAPPDATA%\Cap7CE`. The installation root contains the launch shortcut, uninstaller, `models` and `llama.cpp`; application files and dependencies live in `app`. Uninstallation removes user data, models or the AI runtime only when the corresponding cleanup option is selected.
 

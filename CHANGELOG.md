@@ -1,6 +1,6 @@
 # Cap7CE Changelog
 
-## 未发布
+## 2.1.0（待发布）
 
 - 安装版和便携版根目录随附 `CLI_MCP.md`。命令行支持 `--version`，`--help` 显示本地说明书位置。
 
