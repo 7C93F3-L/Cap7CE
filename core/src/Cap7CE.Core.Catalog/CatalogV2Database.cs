@@ -146,16 +146,7 @@ public sealed partial class CatalogV2Database
     public async Task<IReadOnlyList<CatalogV2VolumeSnapshot>> ReadVolumesAsync(CancellationToken token = default)
     {
         await using var connection = await OpenAsync(true, token);
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT volume_id, display_name, file_system, selected, journal_id, checkpoint_usn,
-                   journal_first_usn, journal_lowest_valid_usn, state, CASE WHEN processed=0 AND state IN ('building','needsRebuild') THEN (SELECT COUNT(*) FROM catalog_nodes_v2 n WHERE n.volume_id=catalog_volumes_v2.volume_id AND n.exists_flag=1) ELSE processed END, total, catalog_revision
-            FROM catalog_volumes_v2 ORDER BY display_name COLLATE NOCASE, volume_id;
-            """;
-        var values = new List<CatalogV2VolumeSnapshot>();
-        await using var reader = await command.ExecuteReaderAsync(token);
-        while (await reader.ReadAsync(token)) values.Add(ReadVolume(reader));
-        return values;
+        return await ReadSearchVolumesAsync(connection, null, token);
     }
 
     public async Task<CatalogV2VolumeSnapshot?> ReadVolumeAsync(
@@ -344,17 +335,20 @@ public sealed partial class CatalogV2Database
         await using var connection = await OpenAsync(true, token);
         Queries.CatalogRandomOrdering.Configure(connection, query);
         return await Queries.CatalogQueryExecution.RunAsync(connection, token,
-            () => ReadQueryPageAsync(connection, query, token));
+            async () => {
+                using var transaction = connection.BeginTransaction(deferred: true);
+                return await ReadQueryPageAsync(connection, transaction, query, token);
+            });
     }
 
     private static async Task<CatalogV2QueryPage> ReadQueryPageAsync(
-        SqliteConnection connection, CatalogV2Query query, CancellationToken token)
+        SqliteConnection connection, SqliteTransaction transaction, CatalogV2Query query, CancellationToken token,
+        int? remainingBytes = null)
     {
         if (query.Facts is not null)
         {
             FileFacts.FileFactQuerySql.Validate(query.Facts);
         }
-        using var transaction = connection.BeginTransaction(deferred: true);
         var revision = await ReadRevisionAsync(connection, transaction, token);
         long? factRevision = null;
         var factsAvailable = true;
@@ -470,6 +464,12 @@ public sealed partial class CatalogV2Database
                 reader.GetInt64(6), reader.IsDBNull(7) ? null : reader.GetInt64(7),
                 reader.IsDBNull(8) ? null : reader.GetInt64(8),
                 reader.IsDBNull(9) ? null : reader.GetInt64(9), reader.GetString(10) is { Length: > 0 } entryKey ? entryKey : null));
+            // Bound retained path data before the external caller measures the exact JSON envelope.
+            if (remainingBytes is int budget && items.Count <= query.PageSize)
+            {
+                remainingBytes = budget - Encoding.UTF8.GetByteCount(items[^1].RelativePath);
+                if (remainingBytes < 0) throw new CatalogResponseLimitException();
+            }
         }
         CatalogQueryCursorKey? next = null;
         if (items.Count > query.PageSize)
@@ -503,24 +503,7 @@ public sealed partial class CatalogV2Database
         ArgumentNullException.ThrowIfNull(relativePath);
         if (relativePath.Length > 32767) throw new ArgumentOutOfRangeException(nameof(relativePath));
         await using var connection = await OpenAsync(true, token);
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT p.file_reference, p.relative_path
-            FROM catalog_directory_paths_v2 p
-            JOIN catalog_nodes_v2 n
-              ON n.volume_id = p.volume_id AND n.file_reference = p.file_reference
-            WHERE p.volume_id = $volume AND p.relative_path = $path COLLATE NOCASE
-              AND n.exists_flag = 1 AND n.is_directory = 1
-            LIMIT 1;
-            """;
-        command.Parameters.AddWithValue("$volume", volumeId);
-        command.Parameters.AddWithValue("$path", relativePath);
-        await using var reader = await command.ExecuteReaderAsync(token);
-        return await reader.ReadAsync(token)
-            ? new CatalogResolvedDirectory(
-                new CatalogEntryIdentity(volumeId, reader.GetString(0)),
-                reader.GetString(1))
-            : null;
+        return await ResolveSearchDirectoryAsync(connection, null, volumeId, relativePath, token);
     }
 
     public static string EncodeFileReference(ulong value) => value.ToString("X16");
@@ -972,12 +955,12 @@ public sealed partial class CatalogV2Database
         }
     }
 
-    private static void ValidateQuery(CatalogV2Query query)
+    private static void ValidateQuery(CatalogV2Query query, int maximum = CatalogV2Contract.MaximumPageSize)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(query.Scope);
         if (query.FileConditions is not null) CatalogFileConditionSql.Validate(query.FileConditions);
-        if (!Enum.IsDefined(query.Sort) || !Enum.IsDefined(query.TextTarget) || query.Query.Length > 512 || query.PageSize is < 1 or > CatalogV2Contract.MaximumPageSize
+        if (!Enum.IsDefined(query.Sort) || !Enum.IsDefined(query.TextTarget) || query.Query.Length > 512 || query.PageSize < 1 || query.PageSize > maximum
             || query.VolumeIds.Count > 32
             || query.Query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length > CatalogV2Contract.MaximumQueryTerms)
         {

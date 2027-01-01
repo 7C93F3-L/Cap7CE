@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Cap7CE.CLI/Cap7CE.CLI.csproj" />
+    <Compile Include="../Cap7CE.CLI/SearchDirectory.cs" Link="SearchDirectory.cs" />
     <Compile Include="../../core/tests/Cap7CE.Core.Tests/TemporaryCatalogFixture.cs" Link="TemporaryCatalogFixture.cs" />
   </ItemGroup>
 </Project>

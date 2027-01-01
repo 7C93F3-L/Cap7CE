@@ -20,7 +20,7 @@ public sealed partial class CatalogV2Database
         return CatalogV2Connection.OpenAsync(databasePath, readOnly, requireExisting, pooling && !ExternalReader, token);
     }
 
-    public sealed class SearchReader(string path)
+    public sealed partial class SearchReader(string path)
     {
         private readonly CatalogV2Database database = new(path) { ExternalReader = true };
 

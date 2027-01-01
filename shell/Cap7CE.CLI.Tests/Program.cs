@@ -13,7 +13,7 @@ using ModelContextProtocol.Protocol;
 using var fixture = new TemporaryCatalogFixture();
 var path = fixture.DatabasePath;
 var cli = args.Length == 0 ? Path.Combine(AppContext.BaseDirectory, "Cap7CE.CLI.exe") : Path.GetFullPath(args.Single());
-using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
 var token = timeout.Token;
 
 static void Check(bool condition, string message)
@@ -21,19 +21,20 @@ static void Check(bool condition, string message)
     if (!condition) throw new InvalidOperationException(message);
 }
 Task<JsonElement> Run(int exit, params string[] arguments) => RunAt(path, exit, arguments);
-async Task<JsonElement> RunAt(string catalog, int exit, params string[] arguments)
+async Task<JsonElement> RunAt(string catalog, int exit, params string[] arguments) =>
+    JsonSerializer.Deserialize<JsonElement>(await RunCommand(exit, ["--catalog", catalog, "search", .. arguments]));
+async Task<string> RunCommand(int exit, params string[] arguments)
 {
     var start = new ProcessStartInfo(cli)
     {
-        UseShellExecute = false, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8, CreateNoWindow = true,
-        ArgumentList = { "--catalog", catalog, "search" }
+        UseShellExecute = false, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8, CreateNoWindow = true
     };
     foreach (var arg in arguments) start.ArgumentList.Add(arg);
     using var process = Process.Start(start)!;
     var output = await process.StandardOutput.ReadToEndAsync(token);
     await process.WaitForExitAsync(token);
-    Check(process.ExitCode == exit, $"Unexpected exit {process.ExitCode}: {output}");
-    return JsonSerializer.Deserialize<JsonElement>(output);
+    Check(process.ExitCode == exit, $"Unexpected exit {process.ExitCode}: {output[..Math.Min(output.Length, 200)]}");
+    return output.TrimEnd();
 }
 byte[] Hash() => SHA256.HashData(File.ReadAllBytes(path));
 static string? Cursor(JsonElement response) => response.GetProperty("nextCursor").GetString();
@@ -128,4 +129,113 @@ var linked = await RunAt(second.DatabasePath, 0, "png", "--limit", "1");
 var linkedNext = await RunAt(second.DatabasePath, 0, "png", "--cursor", Cursor(linked)!);
 Check(FirstPath(linked) == @"X:\a.png" && FirstPath(linkedNext) == @"X:\b.png" && Cursor(linkedNext) == null,
     "Directory-entry paging preserves distinct hard links");
-Console.WriteLine("Cap7CE CLI and MCP passed: isolated indexes, keywords, hard links, paging, validation, file release and concurrent writer.");
+static bool Error(JsonElement reply, string code) =>
+    !reply.GetProperty("ok").GetBoolean() && reply.GetProperty("code").GetString() == code && !reply.TryGetProperty("items", out _);
+Check(Error(await Run(3, "灯", "--batch", "20"), "index_not_ready"), "Partial batch");
+Check(Error(await Call(new() { ["query"] = "灯", ["batch"] = 10 }, true), "index_not_ready"), "Partial MCP batch");
+Check((await RunAt(second.DatabasePath, 0, "png", "--batch", "2")).GetProperty("items").GetArrayLength() == 2, "Hard link batch");
+await Run(2, "--batch", "5");
+await Run(2, "png", "--batch", "10001");
+await Run(2, "png", "--batch", "0");
+await Run(2, "png", "--batch", "2", "--limit", "20");
+await Run(2, "png", "--batch", "2", "--cursor", Cursor(first)!);
+await Run(2, "png", "--under", @"C:\temp\..\other");
+await Run(2, "--under", @"\\server\share");
+await Run(2, "--under", "relative");
+await Run(2, "--under", @"C:\", "--drive", "D");
+await Run(2, "--under", @"C:\", "--under", @"C:\");
+await Call(new() { ["query"] = "png", ["under"] = null }, true);
+await Call(new() { ["query"] = "png", ["batch"] = 7, ["limit"] = 20 }, true);
+await Call(new() { ["query"] = "png", ["under"] = @"C:\", ["drive"] = "X" }, true);
+
+var under = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(path)!, "资料")).FullName;
+var sibling = Directory.CreateDirectory(under + "备份").FullName;
+var sub = Directory.CreateDirectory(Path.Combine(under, "展会")).FullName;
+var real = Cap7CE.CLI.SearchDirectory.Capture(under, token);
+var volume = real.Identity.VolumeId;
+var drive = under[..2];
+var folders = new Dictionary<string, CatalogEntryIdentity>();
+var nodes = new List<CatalogV2NodeRecord>();
+foreach (var leaf in new[] { sub, sibling })
+{
+    for (var current = new DirectoryInfo(leaf); current != null; current = current.Parent)
+    {
+        if (folders.ContainsKey(current.FullName)) break;
+        folders[current.FullName] = Cap7CE.CLI.SearchDirectory.Capture(current.FullName, token).Identity;
+    }
+}
+foreach (var (folder, id) in folders)
+{
+    var info = new DirectoryInfo(folder);
+    nodes.Add(new(id, info.Parent == null ? id.FileReference : folders[info.Parent.FullName].FileReference,
+        info.Parent == null ? "." : info.Name, "", true, 16, true, null, 1, 1));
+}
+CatalogV2NodeRecord Sample(int i, string folder, string name, int attr = 32) =>
+    new(new(volume, (0x70000000 + i).ToString("X16")), folders[folder].FileReference,
+        name, Path.GetExtension(name), false, attr, true, 1024, 1, 1);
+nodes.Add(Sample(0, sibling, "asset.png"));
+nodes.Add(Sample(1, sub, "hidden.png", 34));
+nodes.Add(Sample(2, under, "direct.jpg"));
+await db.RegisterVolumeAsync(volume, drive, "NTFS", true);
+await using (var build = await db.BeginSnapshotBuildAsync(volume, "43", 1, 0, 0, 20_000 + nodes.Count, false))
+{
+    await build.AppendAsync(nodes);
+    await build.AppendAsync(Enumerable.Range(1, 10000).Select(i => Sample(10 + i, sub, $"asset-{i:D5}.png")).ToArray());
+    var longName = new string('图', 150);
+    await build.AppendAsync(Enumerable.Range(1, 10000).Select(i => Sample(20000 + i, sub, $"{longName}{i:D5}.txt")).ToArray());
+    await build.PublishAsync();
+}
+SqliteConnection.ClearAllPools();
+var baseline = Hash();
+var scopePage = await Run(0, "展会", "--under", under, "--ext", "png", "--limit", "20");
+var scopedToken = Cursor(scopePage)!;
+Check(scopedToken.StartsWith("s1.") && FirstPath(scopePage) == Path.Combine(sub, "asset-00001.png"), "Scoped first page");
+var scopedNext = await Call(new() { ["query"] = "展会", ["under"] = under, ["ext"] = ".PNG", ["cursor"] = scopedToken });
+Check(FirstPath(scopedNext) == Path.Combine(sub, "asset-00021.png"), "MCP scoped continuation");
+await Run(2, "展会", "--under", sibling, "--ext", "png", "--cursor", scopedToken);
+await Run(2, "展会", "--drive", drive, "--ext", "png", "--cursor", scopedToken);
+await Run(2, "架子灯", "--under", under, "--ext", "png", "--cursor", Cursor(first)!);
+var all = await Run(0, "--under", under + "\\", "--ext", "png", "--batch", "10000");
+var paths = all.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("path").GetString()).ToArray();
+Check(Cursor(all) == null && !all.GetProperty("partial").GetBoolean() &&
+    paths.SequenceEqual(Enumerable.Range(1, 10000).Select(i => Path.Combine(sub, $"asset-{i:D5}.png"))), "Complete 10k batch");
+Check(Error(await Run(3, "--under", under, "--ext", "png", "--batch", "9999"), "batch_limit_exceeded"), "Count limit");
+Check(Error(await Run(3, "--under", under, "--ext", "txt", "--batch", "10000"), "response_too_large"), "Encoded byte limit");
+Check(Error(await Call(new() { ["under"] = under, ["batch"] = 5000 }, true), "batch_limit_exceeded"), "MCP batch overflow");
+var jpg = await Call(new() { ["under"] = under, ["batch"] = 1, ["ext"] = "jpg" });
+Check(FirstPath(jpg) == Path.Combine(under, "direct.jpg") && Cursor(jpg) == null, "MCP query-free batch");
+Check(FirstPath(await Run(0, "--under", sibling, "--limit", "1")) == Path.Combine(sibling, "asset.png"), "No query page");
+Check((await Run(0, "--under", under, "--ext", "pdf", "--batch", "1")).GetProperty("items").GetArrayLength() == 0, "Empty batch");
+Check(Error(await Run(3, "--under", Directory.CreateDirectory(under + "-new").FullName), "scope_unavailable"), "Unindexed");
+Check(FirstPath(await Run(0, "direct.jpg", "--under", drive + "\\", "--batch", "1")) ==
+    Path.Combine(under, "direct.jpg"), "Drive root");
+Check(Error(await Run(3, "--under", path), "scope_unavailable"), "File as directory");
+Check(Hash().SequenceEqual(baseline), "Batch mutated database");
+try
+{
+    await db.QueryAsync(new("", [volume], CatalogQueryScope.AllVolumes(), null, CatalogEntryType.Any, 201, null));
+    throw new InvalidOperationException("Regular Catalog page limit was widened");
+}
+catch (ArgumentException) { }
+await db.RegisterVolumeAsync("noise", "Z:", "NTFS", false);
+Check(Error(await Run(3, "展会", "--under", under, "--ext", "png", "--cursor", scopedToken), "index_changed"), "Unrelated revision");
+var load = Call(new() { ["under"] = under, ["ext"] = "png", ["batch"] = 10000 });
+var changes = 0;
+while (!load.IsCompleted && changes < 25)
+{
+    var changed = Sample(2, under, $"direct-{changes}.jpg");
+    await db.ApplyMaintenanceBatchAsync(new(volume, "43", 1 + changes, await db.ReadRevisionAsync(),
+        2 + changes, 0, 0, [changed]), token);
+    changes++;
+    await Task.Delay(5, token);
+}
+var concurrentBatch = await load;
+Check(changes > 0 && concurrentBatch.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("path").GetString())
+    .SequenceEqual(paths), "Complete MCP batch during unrelated index writes");
+Directory.Move(under, under + "-old");
+Check(Error(await Run(3, "--under", under), "scope_unavailable"), "Missing root");
+Directory.CreateDirectory(under);
+Check(Error(await Call(new() { ["under"] = under, ["query"] = "展会", ["ext"] = "png", ["cursor"] = scopedToken }, true),
+    "scope_changed"), "Replaced directory");
+Check(Error(await Run(3, "--under", under, "--batch", "1"), "scope_unavailable"), "Reused stale indexed path");
+Console.WriteLine("Cap7CE CLI and MCP passed: scoped searches, complete 10000-item batch, size limits, replacement and isolated indexes, keywords, hard links, paging, validation, file release and concurrent writer.");

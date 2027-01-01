@@ -85,6 +85,8 @@ AssetTile在UI低优先级提交缩略图前复核取消状态，相同绑定的
 - `shell/Cap7CE.WinUI`：原生窗口、托盘、设置、预览及交互编排，复用统一窗口/导航动作。
 - `shell/Cap7CE.QueryHost`：隔离测试库使用的只读查询宿主，不随正常安装器分发；正式产品连接独立Core宿主，WinUI不直接访问Catalog SQLite。
 - [`shell/Cap7CE.CLI`](CLI_MCP.md) 供外部应用和本地 Agent 调用。命令行和 MCP stdio 共用 IndexSearch，只经 Core Catalog 的 SearchReader 校验和查询已有索引。默认路径由 CatalogV2Database.DefaultCatalogPath 与产品宿主共享。外部读取使用独立的只读连接，禁用连接池，空闲期间释放文件句柄。没有主窗口、产品宿主启动、Reader、索引维护或关键词写入入口。开发构建输出到 `shell/artifacts/cli`，安装版位于 `app/cli`。制作 NSIS 安装包时逐字节比对 CLI 与 Core 宿主同名二进制文件，只有内容相同的文件才从 CLI 负载中省略。安装时按构建生成的固定清单创建硬链接，失败则复制，不覆盖已有目标。存在版本差异的 DLL 始终独立分发。边界由 `scripts/cli-architecture-check.cjs` 和 `npm run test:cli` 检查。
+  - `SearchRequest` 统一参数与游标校验，目录游标使用独立版本并绑定路径、卷与目录身份。只有 `SearchDirectory` 能以普通权限打开指定目录及其祖先核验本地 NTFS 身份，目标目录还须有列出权限。查询前后复核，拒绝重解析点、身份不符和越界结果，不枚举文件。未指定目录时跳过核验。
+  - `SearchReader.SearchAsync` 在一次短只读事务中读取卷、核对索引目录、执行 `Descendants` 或原全卷范围查询。与桌面查询复用 SQL、排序和投影，普通内核分页上限仍为 200。外部分页沿用全库修订校验，批量模式要求范围内已选卷就绪，最多 10000 项并多探测一项判定超限。事务内限制累计路径字节，释放连接后由 `SearchReply` 限制 UTF-8 JSON 为 8 MiB。无跨请求快照，无部分批量成功。
 - `core/src`：产品 Core、Reader 协议/宿主、Catalog、文件操作、属性任务与安装能力。
 - `core/node`：独立固定 Node 运行库的解析、预览、模型及缓存领域。实现只依赖本目录和明确的第三方解析依赖。
 - `core/shared`：原生 Node 领域及资源生成共用的类型契约；不含旧界面控制器。SearchState/快捷键类型仅保留资源生成实际使用的声明。
