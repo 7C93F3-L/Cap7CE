@@ -1,8 +1,14 @@
-# Cap7CE 本地搜索
+# Cap7CE 外部调用说明（CLI 与 MCP）
+
+可通过命令行或本地 MCP 只读搜索当前 Windows 账户已有的 Cap7CE 索引。安装版和便携版的 `CLI_MCP.md` 位于产品根目录，独立联调版的说明书与程序同目录。
 
 从 2.0.9 起，安装目录中的 `app\cli\Cap7CE.CLI.exe` 自带运行环境。安装时不修改 PATH，不注册或启动 MCP。更新和卸载前请退出 Cap7CE，并关闭调用它的 MCP 会话。
 
 开发构建执行 `npm run build` 后，入口位于 `shell\artifacts\cli\Cap7CE.CLI.exe`，需要 .NET 10 x64 运行时。请保留整个目录。
+
+独立联调版使用 `.\Cap7CE.CLI.exe`，完整便携版使用 `.\cli\Cap7CE.CLI.exe`。请按所在目录调整以下示例中的 `$cli`。
+
+`--version` 输出一行程序版本，可能带构建标识。`--help` 列出可用选项和本地说明书位置。这两个命令均不查询索引。2.0.9 安装版不支持 `--version`、目录范围和批量查询。需要限域时请先核对帮助中的 `--under`，旧版缺少所需能力时停止调用，不能去掉范围重试。
 
 ## 命令行
 
@@ -10,6 +16,8 @@
 
 ```powershell
 $cli = (Resolve-Path .\app\cli\Cap7CE.CLI.exe).Path
+& $cli --version
+& $cli --help
 & $cli search "架子灯" --drive E --ext png --limit 20
 ```
 

@@ -40,6 +40,10 @@ byte[] Hash() => SHA256.HashData(File.ReadAllBytes(path));
 static string? Cursor(JsonElement response) => response.GetProperty("nextCursor").GetString();
 static string FirstPath(JsonElement response) => response.GetProperty("items")[0].GetProperty("path").GetString()!;
 
+var version = await RunCommand(0, "--version");
+Check(version.Length > 0 && version == FileVersionInfo.GetVersionInfo(cli).ProductVersion, "CLI version must match the binary");
+var help = await RunCommand(0, "--help");
+Check(help.Contains("--version") && help.Contains("CLI_MCP.md") && help == await RunCommand(0, "search", "--help"), "CLI guide");
 await Run(3, "灯");
 Check(!File.Exists(path), "Missing database was created");
 await Run(2, "灯", "--limit", "101");

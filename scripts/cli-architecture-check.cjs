@@ -4,7 +4,7 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const project = read('shell/Cap7CE.CLI/Cap7CE.CLI.csproj');
 assert.deepEqual([...project.matchAll(/ProjectReference Include="([^"]+)"/g)].map(m => m[1]),
   ['../../core/src/Cap7CE.Core.Catalog/Cap7CE.Core.Catalog.csproj']);
-const limits = { 'IndexSearch.cs': 85, 'Program.cs': 65, 'SearchDirectory.cs': 85,
+const limits = { 'CliHelp.cs': 40, 'IndexSearch.cs': 85, 'Program.cs': 55, 'SearchDirectory.cs': 85,
   'SearchReply.cs': 40, 'SearchRequest.cs': 75, 'SearchServer.cs': 65 };
 const files = fs.readdirSync(path.join(root, 'shell/Cap7CE.CLI'), { recursive: true }).filter(f => f.endsWith('.cs'));
 assert.deepEqual(files.sort(), Object.keys(limits));

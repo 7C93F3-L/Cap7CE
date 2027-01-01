@@ -8,18 +8,8 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
-        if (args is [] or ["--help"] or ["-h"] or ["search", "--help"])
-        {
-            Console.WriteLine("""
-                Cap7CE.CLI search [QUERY] [--under "E:\Photos"] [--drive E] [--ext png]
-                    [--limit 20 [--cursor TOKEN] | --batch 1..10000]
-                Omit QUERY only with --under. Batch returns all matches or fails (8 MiB maximum).
-                Cap7CE.CLI mcp
-                Search the current user's existing index only. Results may be stale.
-                For an isolated local index, prefix the command with --catalog ABSOLUTE_DB_PATH.
-                """);
-            return 0;
-        }
+        if (args is ["--version"]) return CliHelp.PrintVersion();
+        if (args is [] or ["--help"] or ["-h"] or ["search", "--help"]) return CliHelp.PrintUsage();
         string path;
         if (args is ["--catalog", var file, ..])
         {

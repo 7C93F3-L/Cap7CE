@@ -33,7 +33,9 @@ run('dotnet', ['publish', 'core/src/Cap7CE.Core.Host/Cap7CE.Core.Host.csproj', '
   '--self-contained', 'false', '-p:P38ProductProfile=true', '-o', coreOutput]);
 node('winui-resources.cjs');
 node('model-preview-build.cjs');
-run('dotnet', ['publish', 'shell/Cap7CE.CLI/Cap7CE.CLI.csproj', '-c', 'Release', '--self-contained', 'false', '-o', 'shell/artifacts/cli']);
+run('dotnet', ['publish', 'shell/Cap7CE.CLI/Cap7CE.CLI.csproj', '-c', 'Release', '--self-contained', 'false',
+  '-p:CliVersion=' + require('../package.json').version + '-dev', '-o', 'shell/artifacts/cli']);
+fs.copyFileSync(path.join(root, 'docs/CLI_MCP.md'), path.join(root, 'shell/artifacts/cli/CLI_MCP.md'));
 run('dotnet', ['publish', 'shell/Cap7CE.QueryHost/Cap7CE.QueryHost.csproj', '-c', 'Release', '--self-contained', 'false', '-o', 'shell/artifacts/query']);
 run('dotnet', ['build', 'shell/Cap7CE.WinUI/Cap7CE.WinUI.csproj', '-c', 'Release', '-p:Platform=x64', '-o', 'shell/artifacts/winui']);
 node('winui-shell-boundary-check.cjs');

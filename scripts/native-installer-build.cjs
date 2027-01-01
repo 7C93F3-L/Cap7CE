@@ -26,7 +26,7 @@ const root = path.resolve(__dirname, '..');
   fs.cpSync(payload, app, { recursive: true, filter: p => {
     const first = path.relative(payload, p).split(path.sep)[0];
     if (fs.lstatSync(p).isSymbolicLink()) throw new Error('Installer payload contains a link.');
-    return !cli.shared.has(p) && !['models', 'llama.cpp', 'shell', 'Start-Cap7CE.cmd', 'README.txt'].includes(first);
+    return !cli.shared.has(p) && !['models', 'llama.cpp', 'shell', 'Start-Cap7CE.cmd', 'README.txt', 'CLI_MCP.md'].includes(first);
   }});
   // Pair the installed apphost name with its PRI lookup name; keep the original PRI for assembly-qualified resources.
   fs.cpSync(path.join(payload, 'shell/artifacts/winui'), app, { recursive: true });

@@ -10,13 +10,15 @@ for(const name of ['resources/app.asar','chrome_100_percent.pak','electron.exe']
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'cap7ce-native-installer-'));
 try {
 run(['x','-y',`-o${directory}`,installer]);
-assert.deepEqual(fs.readdirSync(directory).filter(name=>name!=='$PLUGINSDIR'),['app'],'Only the prepared app belongs in the bundled install root');
+assert.deepEqual(fs.readdirSync(directory).filter(name=>name!=='$PLUGINSDIR').sort(),['CLI_MCP.md','app'],'Unexpected installer root');
+assert.deepEqual(fs.readFileSync(path.join(directory,'CLI_MCP.md')),fs.readFileSync(path.join(root,'docs/CLI_MCP.md')));
 const app=path.join(directory,'app');
 const marker=JSON.parse(fs.readFileSync(path.join(app,'cap7ce-native.json'),'utf8'));
 assert.equal(marker.layout,'installed-app');
 const notices=JSON.parse(fs.readFileSync(path.join(app,'licenses/components.json'),'utf8'));
 assert.equal(notices.version,version);
 const cli=path.join(app,'cli');
+assert(!fs.existsSync(path.join(app,'CLI_MCP.md')));
 const shared=JSON.parse(fs.readFileSync(path.join(cli,'shared-runtime.json'),'utf8'));
 assert(shared.includes('coreclr.dll') && !shared.includes('System.Diagnostics.DiagnosticSource.dll'));
 assert(notices.components.some(item=>item.name==='ModelContextProtocol.Core' && item.license==='Apache-2.0'));
@@ -24,6 +26,9 @@ for(const file of shared) {
   assert(/^[a-z0-9_][a-z0-9_.-]*\.(dll|exe)$/i.test(file));
   fs.copyFileSync(path.join(app,'core/artifacts/development-product-host',file),path.join(cli,file),fs.constants.COPYFILE_EXCL);
 }
+const help=spawnSync(path.join(cli,'Cap7CE.CLI.exe'),['--help'],{encoding:'utf8',windowsHide:true,timeout:15000});
+assert.equal(help.status,0);
+assert(help.stdout.includes(path.join(directory,'CLI_MCP.md')),'Installed CLI must locate its guide');
 const cliCheck=spawnSync('dotnet',['run','--project','shell/Cap7CE.CLI.Tests','-c','Release','--',path.join(cli,'Cap7CE.CLI.exe')],
   {cwd:root,encoding:'utf8',windowsHide:true,timeout:120000});
 assert.equal(cliCheck.status,0,cliCheck.stdout+cliCheck.stderr);

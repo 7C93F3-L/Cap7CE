@@ -78,6 +78,13 @@ SectionEnd
   put(path.join(installed, 'llama.cpp/runtime/llama-server.exe'));
   put(path.join(fixture, 'local/Cap7CE/config.json'));
   run(installer, ['/S']);
+  const guide = path.join(installed, 'CLI_MCP.md');
+  const expectedGuide = fs.readFileSync(path.join(project, 'docs/CLI_MCP.md'));
+  assert.deepEqual(fs.readFileSync(guide), expectedGuide);
+  const original = path.join(fixture, 'previous.md');
+  fs.renameSync(guide, original);
+  put(original, 'previous version');
+  fs.linkSync(original, guide);
   const cliFile = path.join(installed, 'app/cli/shared.dll');
   const hostFile = path.join(installed, 'app', sharedFile);
   assert.equal(fs.statSync(cliFile, { bigint: true }).ino, fs.statSync(hostFile, { bigint: true }).ino);
@@ -87,6 +94,8 @@ SectionEnd
   run(compiler.path, ['/WX', '/V2', '/INPUTCHARSET', 'UTF8', `/DPROJECT_DIR=${project}`, `/DTOOLCHAIN_DIR=${tools.directory}`,
     `/DSTAGED_APP=${payload}`, `/DCLI_RUNTIME=${cliInclude}`, '/DVERSION=2.0.0', '/DESTIMATED_SIZE=1', `/DOUTPUT_FILE=${installer}`, script]);
   run(installer, ['/S']);
+  assert.deepEqual(fs.readFileSync(guide), expectedGuide);
+  assert.equal(fs.readFileSync(original, 'utf8'), 'previous version', 'upgrade must not modify a linked file');
   assert.notEqual(fs.statSync(cliFile, { bigint: true }).ino, fs.statSync(hostFile, { bigint: true }).ino);
   assert.equal(fs.readFileSync(cliFile, 'utf8'), 'identical runtime');
   assert(!fs.existsSync(path.join(installed, 'app/old-only.txt')), 'upgrade must replace app files');
@@ -113,6 +122,7 @@ SectionEnd
   run(installer, ['/S'], 2);
   held.kill(); await new Promise(resolve => held.once('exit', resolve)); held = undefined;
   run(path.join(installed, 'Uninstall Cap7CE.exe'), ['/S', '_?=' + installed]);
+  assert(!fs.existsSync(guide), 'uninstall must remove the CLI guide');
   assert(!fs.existsSync(path.join(installed, 'app')), 'uninstall must remove app');
   assert(fs.existsSync(path.join(installed, 'models/model.gguf')), 'unchecked models must survive');
   assert(fs.existsSync(path.join(fixture, 'local/Cap7CE/config.json')), 'unchecked user data must survive');

@@ -42,11 +42,12 @@ assert.equal(removed, false, "active owner refusal cannot partially clear its wo
 const buildSource = fs.readFileSync(path.join(root, "scripts/native-build.cjs"), "utf8");
 const sdkBaseline = JSON.parse(fs.readFileSync(path.join(root, "global.json"), "utf8")).sdk.version;
 for (const stamp of ["10.0.401", sdkBaseline]) {
-  const calls = []; let recorded;
+  const calls = [], copies = []; let recorded;
   vm.runInNewContext(buildSource, {
     require(name) {
       if (name === "node:fs") return {
         existsSync: () => true, mkdirSync() {}, writeFileSync(file, value) { recorded = value; },
+        copyFileSync(source, target) { copies.push([source, target]); },
         readFileSync: file => file.endsWith("global.json") ? JSON.stringify({ sdk: { version: sdkBaseline } }) : stamp
       };
       if (name === "node:child_process") return { spawnSync(exe, args) { calls.push(args); return { status: 0 }; } };
@@ -60,5 +61,6 @@ for (const stamp of ["10.0.401", sdkBaseline]) {
   for (const script of ["core-configuration-build.cjs", "core-file-operations-build.cjs", "core-capability-payload-build.cjs"])
     assert.equal(calls.some(args => args.some(arg => String(arg).endsWith(script))), stamp !== sdkBaseline, `SDK change must invalidate ${script}`);
   assert.equal(recorded, sdkBaseline);
+  assert.deepEqual(copies, [[path.join(root, "docs/CLI_MCP.md"), path.join(root, "shell/artifacts/cli/CLI_MCP.md")]]);
 }
 console.log("Core restore: supported profiles retain identical locks; failed restore and active-owner refusal preserve the working host.");

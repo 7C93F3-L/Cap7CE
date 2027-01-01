@@ -156,13 +156,19 @@ Section "Cap7CE" MainSection
     ${EndIf}
     IfFileExists "$INSTDIR\app\cap7ce-native.json" 0 unsafe_directory
     IfFileExists "$INSTDIR\app\Cap7CE.exe" 0 unsafe_directory
+    # Replace the directory entry itself; never write through an old guide's link.
+    Delete "$INSTDIR\CLI_MCP.md"
+    IfFileExists "$INSTDIR\CLI_MCP.md" unsafe_directory
     RMDir /r "$INSTDIR\app"
     IfFileExists "$INSTDIR\app" unsafe_directory
+  ${Else}
+    IfFileExists "$INSTDIR\CLI_MCP.md" unsafe_directory
   ${EndIf}
   SetOutPath "$INSTDIR\app"
   File /r "${STAGED_APP}\*.*"
   !include "${CLI_RUNTIME}"
   SetOutPath "$INSTDIR"
+  File "${PROJECT_DIR}\docs\CLI_MCP.md"
   CreateDirectory "$INSTDIR\models"
   CreateDirectory "$INSTDIR\llama.cpp"
   WriteUninstaller "$INSTDIR\Uninstall Cap7CE.exe"
