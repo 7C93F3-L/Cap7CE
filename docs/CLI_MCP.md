@@ -18,7 +18,7 @@
 $cli = (Resolve-Path .\app\cli\Cap7CE.CLI.exe).Path
 & $cli --version
 & $cli --help
-& $cli search "架子灯" --drive E --ext png --limit 20
+& $cli search "截图" --drive E --ext png --limit 20
 ```
 
 搜索已有索引中的名称、路径和关键词。按空白分隔的各个词都须命中，最多 16 个词、512 个字符。省略盘符时搜索已选且可查询的卷。默认过滤带隐藏属性的条目。指定扩展名时仅返回文件。每页默认 20 项，范围为 1 到 100。
@@ -27,19 +27,19 @@ $cli = (Resolve-Path .\app\cli\Cap7CE.CLI.exe).Path
 
 ```powershell
 # 只查该目录下各层中的匹配条目，不包含目录自身
-& $cli search "展会" --under "F:\工作资料" --ext jpg --limit 20
+& $cli search "照片" --under "F:\资料" --ext jpg --limit 20
 
 # 保留原条件续页，$cursor 来自上一页的非空 nextCursor
-& $cli search "展会" --under "F:\工作资料" --ext jpg --limit 20 --cursor $cursor
+& $cli search "照片" --under "F:\资料" --ext jpg --limit 20 --cursor $cursor
 
 # 一次性搜索，最多接受 5000 条，超过就报错
-& $cli search "展会" --under "F:\工作资料" --batch 5000
+& $cli search "照片" --under "F:\资料" --batch 5000
 
 # 省略关键词，递归列出索引中的 PPTX 文件
-& $cli search --under "F:\工作资料" --ext pptx --batch 10000
+& $cli search --under "F:\资料" --ext pptx --batch 10000
 
 # 省略扩展名，返回文件和目录
-& $cli search --under "F:\工作资料" --batch 10000
+& $cli search --under "F:\资料" --batch 10000
 ```
 
 | CLI | MCP | 规则 |
@@ -74,7 +74,7 @@ $cli = (Resolve-Path .\app\cli\Cap7CE.CLI.exe).Path
 成功示例与错误示例分别如下。
 
 ```json
-{"ok":true,"source":"index","catalogRevision":123,"volumes":[{"drive":"F:","state":"ready","queryable":true}],"partial":false,"items":[{"name":"报告.pptx","path":"F:\\工作资料\\报告.pptx","kind":"file","sizeBytes":1024}],"nextCursor":null}
+{"ok":true,"source":"index","catalogRevision":123,"volumes":[{"drive":"F:","state":"ready","queryable":true}],"partial":false,"items":[{"name":"示例.pptx","path":"F:\\资料\\示例.pptx","kind":"file","sizeBytes":1024}],"nextCursor":null}
 ```
 
 ```json
@@ -115,13 +115,13 @@ $cli = (Resolve-Path .\app\cli\Cap7CE.CLI.exe).Path
 客户端通过标准输入输出启动和管理进程。唯一工具为 `cap7ce_search`，调用参数示例如下。
 
 ```json
-{"query":"架子灯","drive":"E","ext":"png","limit":20}
+{"query":"截图","drive":"E","ext":"png","limit":20}
 ```
 
 目录清单的 MCP 参数示例。
 
 ```json
-{"under":"F:\\工作资料","ext":"pptx","batch":10000}
+{"under":"F:\\资料","ext":"pptx","batch":10000}
 ```
 
 不使用的可选字段请省略。工具返回的 `content[0].text` 为与 CLI 相同的 JSON，工具失败时检查 `isError` 和文本中的 `code`。下一页用 `cursor` 参数。单个服务进程同时处理一次查询，收到 `busy` 后等上一次完成再试。
