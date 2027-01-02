@@ -6,15 +6,16 @@
 
 - **浏览素材**：直接打开本地目录，查看缩略图、文件详情与多种格式的预览。
 - **查找文件**：按文件名、路径和关键词搜索，按尺寸、比例、文件大小等属性筛选。
+- **外部调用**：应用和 Agent 可通过 [CLI 或 MCP](docs/CLI_MCP.md) 只读搜索本地索引，支持指定目录和批量查询。
 - **可选本地 AI**：通过本机视觉模型生成图片关键词，素材无需上传到远程识别服务。
 
-**[下载已发布的 Windows x64 安装器](https://github.com/7C93F3-L/Cap7CE/releases/latest)** · Windows 10 / 11
+**[下载 Windows x64 安装器](https://github.com/7C93F3-L/Cap7CE/releases/latest)** · 当前正式版本 2.1.0 · Windows 10 / 11
 
 安装后即可浏览目录；搜索与关键词编辑需要先建立本地索引，属性筛选需要提取相应元数据。AI 功能需另行配置模型与运行时。辅助宿主按需启动，并在任务和资源释放后按条件空闲退出。详见下方使用说明及[开发、交付与能力边界](shell/README.md)。
 
 [中文](#中文) · [English](#english)
 
-> **Cap7CE** — A local image viewer, asset manager and file search tool for Windows, with optional local AI image tagging. Browse folders, preview files and search by filename or keywords. [Download for Windows](https://github.com/7C93F3-L/Cap7CE/releases/latest).
+> **Cap7CE** — A local image viewer, asset manager and file search tool for Windows, with optional local AI image tagging. Browse folders, preview files and search by filename or keywords. Apps and agents can search the local index through the [CLI or MCP](docs/CLI_MCP.md). [Download for Windows](https://github.com/7C93F3-L/Cap7CE/releases/latest).
 
 ![Cap7CE normal mode in dark theme](docs/assets/screenshots/normal-dark.png)
 
@@ -43,8 +44,7 @@ Cap7CE 是一款面向 Windows 的本地文件搜索、浏览与预览工具。�
 
 ### 当前状态
 
-- 当前源码版本为 `2.1.0`
-- 2.1.0 正在进行本地安装验证，尚未发布
+- 当前正式版本为 `2.1.0`
 - 支持平台：Windows 10 / 11 x64
 - 当前主要测试环境：Windows 11、NVIDIA CUDA 版 `llama.cpp`
 - 源码许可证：PolyForm Noncommercial 1.0.0（仅限非商业用途）
@@ -236,8 +236,7 @@ Source files, indexes, caches, models, and runtime settings remain on the local 
 
 ### Project status
 
-- Source version `2.1.0`
-- 2.1.0 is undergoing local installation testing and has not been released.
+- Current stable release `2.1.0`
 - Supported platform: Windows 10 / 11 x64
 - Primary test environment: Windows 11 with a CUDA build of `llama.cpp`
 - Source-available license: PolyForm Noncommercial 1.0.0 (noncommercial use only)
